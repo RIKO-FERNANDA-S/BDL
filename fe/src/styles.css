@@ -6,7 +6,7 @@
 /* Local @font-face for Unbounded */
 @font-face {
   font-family: 'Unbounded';
-  src: url('/src/assets/fonts/Unbounded-Black.ttf') format('truetype');
+  src: url('./assets/fonts/Unbounded-Black.ttf') format('truetype');
   font-weight: 900;
   font-style: normal;
   font-display: swap;
@@ -14,7 +14,7 @@
 
 @font-face {
   font-family: 'Unbounded';
-  src: url('/src/assets/fonts/Unbounded-ExtraBold.ttf') format('truetype');
+  src: url('./assets/fonts/Unbounded-ExtraBold.ttf') format('truetype');
   font-weight: 800;
   font-style: normal;
   font-display: swap;
@@ -22,7 +22,7 @@
 
 @font-face {
   font-family: 'Unbounded';
-  src: url('/src/assets/fonts/Unbounded-Bold.ttf') format('truetype');
+  src: url('./assets/fonts/Unbounded-Bold.ttf') format('truetype');
   font-weight: 700;
   font-style: normal;
   font-display: swap;
@@ -30,7 +30,7 @@
 
 @font-face {
   font-family: 'Unbounded';
-  src: url('/src/assets/fonts/Unbounded-SemiBold.ttf') format('truetype');
+  src: url('./assets/fonts/Unbounded-SemiBold.ttf') format('truetype');
   font-weight: 600;
   font-style: normal;
   font-display: swap;
@@ -38,7 +38,7 @@
 
 @font-face {
   font-family: 'Unbounded';
-  src: url('/src/assets/fonts/Unbounded-Regular.ttf') format('truetype');
+  src: url('./assets/fonts/Unbounded-Regular.ttf') format('truetype');
   font-weight: 400;
   font-style: normal;
   font-display: swap;
@@ -47,7 +47,7 @@
 /* Local @font-face for Figtree */
 @font-face {
   font-family: 'Figtree';
-  src: url('/src/assets/fonts/Figtree-ExtraBold.ttf') format('truetype');
+  src: url('./assets/fonts/Figtree-ExtraBold.ttf') format('truetype');
   font-weight: 800;
   font-style: normal;
   font-display: swap;
@@ -55,7 +55,7 @@
 
 @font-face {
   font-family: 'Figtree';
-  src: url('/src/assets/fonts/Figtree-Bold.ttf') format('truetype');
+  src: url('./assets/fonts/Figtree-Bold.ttf') format('truetype');
   font-weight: 700;
   font-style: normal;
   font-display: swap;
@@ -63,7 +63,7 @@
 
 @font-face {
   font-family: 'Figtree';
-  src: url('/src/assets/fonts/Figtree-SemiBold.ttf') format('truetype');
+  src: url('./assets/fonts/Figtree-SemiBold.ttf') format('truetype');
   font-weight: 600;
   font-style: normal;
   font-display: swap;
@@ -71,7 +71,7 @@
 
 @font-face {
   font-family: 'Figtree';
-  src: url('/src/assets/fonts/Figtree-Medium.ttf') format('truetype');
+  src: url('./assets/fonts/Figtree-Medium.ttf') format('truetype');
   font-weight: 500;
   font-style: normal;
   font-display: swap;
@@ -79,7 +79,7 @@
 
 @font-face {
   font-family: 'Figtree';
-  src: url('/src/assets/fonts/Figtree-Regular.ttf') format('truetype');
+  src: url('./assets/fonts/Figtree-Regular.ttf') format('truetype');
   font-weight: 400;
   font-style: normal;
   font-display: swap;
