@@ -18,10 +18,19 @@ if ($order_id <= 0 || $metode_id <= 0) {
     exit;
 }
 
+$check = $conn->prepare("SELECT order_id FROM PESANAN WHERE order_id = ? LIMIT 1");
+$check->bind_param("i", $order_id);
+$check->execute();
+if (!$check->get_result()->fetch_assoc()) {
+    http_response_code(404);
+    echo json_encode(["error" => "Pesanan tidak ditemukan"]);
+    exit;
+}
+
 $stmt = $conn->prepare("UPDATE PESANAN SET metode_id = ?, status_payment = ? WHERE order_id = ?");
 $stmt->bind_param("isi", $metode_id, $status, $order_id);
 
-if ($stmt->execute() && $stmt->affected_rows > 0) {
+if ($stmt->execute()) {
     echo json_encode([
         "message" => "Status pembayaran berhasil diperbarui",
         "order_id" => $order_id,
@@ -29,6 +38,6 @@ if ($stmt->execute() && $stmt->affected_rows > 0) {
         "status_payment" => $status
     ]);
 } else {
-    http_response_code(404);
-    echo json_encode(["error" => "Pesanan tidak ditemukan atau tidak ada perubahan"]);
+    http_response_code(500);
+    echo json_encode(["error" => "Gagal memperbarui status pembayaran: " . $conn->error]);
 }

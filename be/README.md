@@ -1,14 +1,29 @@
-# Backend GO Closerz (PHP Native + MySQL)
+# Backend GO Closerz (Node.js + Express + Supabase PostgreSQL)
 
-## Cara Menjalankan di Lokal (XAMPP/LAMPP)
-1. Jalankan Apache dan MySQL di XAMPP/LAMPP.
-2. Buka phpMyAdmin (`http://localhost/phpmyadmin`) dan jalankan isi file `database.sql`.
-3. Salin seluruh file `.php` di folder `be/` ke dalam `htdocs/go-closerz-api/`.
-4. Akses API melalui `http://localhost/go-closerz-api/`.
+## Konfigurasi `.env`
+File `be/.env` sudah disiapkan dengan `DATABASE_URL` Supabase PostgreSQL dan fallback IPv4 Supavisor Pooler:
 
-## Daftar Endpoint
-- `GET /produk.php` — Ambil daftar batch dan produk
-- `GET /orders.php` — Ambil daftar pesanan
-- `POST /orders.php` — Buat pesanan baru beserta detail item
-- `PATCH /pay_order.php` — Konfirmasi pembayaran pesanan
-- `PATCH /update_batch.php` — Update status dan resi batch
+```env
+DATABASE_URL="postgresql://postgres:PASSWORD@db.PROJECT_REF.supabase.co:5432/postgres"
+SUPABASE_POOLER_HOST="aws-1-ap-northeast-1.pooler.supabase.com"
+SUPABASE_POOLER_PORT=5432
+PORT=8000
+```
+
+## Menjalankan Backend
+```powershell
+cd be
+npm install
+npm run dev
+```
+
+Server berjalan di `http://localhost:8000`.
+
+## Daftar Endpoint CRUD
+- `GET /health` — Cek koneksi PostgreSQL Supabase & jumlah data tabel
+- `GET /api/meta` — Ambil data referensi `region`, `status_barang`, dan `metode_payment`
+- **Produk**: `GET /api/products`, `POST /api/products`, `PATCH /api/products/:id`, `DELETE /api/products/:id`
+- **Batch PO**: `GET /api/batches`, `POST /api/batches`, `PATCH /api/batches/:id`, `DELETE /api/batches/:id`
+- **Buyer**: `GET /api/buyers`, `POST /api/buyers`, `PATCH /api/buyers/:id`, `DELETE /api/buyers/:id`
+- **Pesanan**: `GET /api/orders`, `POST /api/orders`, `PATCH /api/orders/:id`, `DELETE /api/orders/:id`
+- Endpoint kompatibilitas: `/produk.php`, `/orders.php`, `/pay_order.php`, `/update_batch.php`

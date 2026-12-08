@@ -18,10 +18,19 @@ if ($batch_id <= 0 || $status_id <= 0) {
     exit;
 }
 
+$check = $conn->prepare("SELECT batch_id FROM BATCH WHERE batch_id = ? LIMIT 1");
+$check->bind_param("i", $batch_id);
+$check->execute();
+if (!$check->get_result()->fetch_assoc()) {
+    http_response_code(404);
+    echo json_encode(["error" => "Batch tidak ditemukan"]);
+    exit;
+}
+
 $stmt = $conn->prepare("UPDATE BATCH SET status_id = ?, resi = ? WHERE batch_id = ?");
 $stmt->bind_param("isi", $status_id, $resi, $batch_id);
 
-if ($stmt->execute() && $stmt->affected_rows > 0) {
+if ($stmt->execute()) {
     echo json_encode([
         "message" => "Data batch berhasil diperbarui",
         "batch_id" => $batch_id,
@@ -29,6 +38,6 @@ if ($stmt->execute() && $stmt->affected_rows > 0) {
         "resi" => $resi
     ]);
 } else {
-    http_response_code(404);
-    echo json_encode(["error" => "Batch tidak ditemukan atau tidak ada perubahan"]);
+    http_response_code(500);
+    echo json_encode(["error" => "Gagal memperbarui data batch: " . $conn->error]);
 }

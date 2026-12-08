@@ -19,7 +19,274 @@ export default function FigmaAdmin() {
     deleteCard,
     resetToDefault,
     ADMIN_CREDENTIALS,
+    apiBaseUrl,
+    apiStatus,
+    apiError,
+    dbInfo,
+    batches = [],
+    backendProducts = [],
+    backendOrders = [],
+    backendBuyers = [],
+    paymentMethods = [],
+    batchStatuses = [],
+    regions = [],
+    refreshBackendData,
+    searchDbProducts,
+    createDbProduct,
+    updateDbProduct,
+    deleteDbProduct,
+    searchDbBatches,
+    createDbBatch,
+    updateBatchInfo,
+    deleteDbBatch,
+    searchDbBuyers,
+    createDbBuyer,
+    updateDbBuyer,
+    deleteDbBuyer,
+    searchDbOrders,
+    createDbOrder,
+    confirmOrderPayment,
+    updateDbOrder,
+    deleteDbOrder,
   } = useApp()
+
+  // State interaksi Backend Supabase (CRUD Produk, Batch, Buyer, Pesanan)
+  const [dbTab, setDbTab] = useState('products') // 'products' | 'batches' | 'buyers' | 'orders'
+  const [isSyncingBackend, setIsSyncingBackend] = useState(false)
+
+  // Produk CRUD state
+  const [prodSearch, setProdSearch] = useState('')
+  const [newProdName, setNewProdName] = useState('')
+  const [newProdPrice, setNewProdPrice] = useState('15000')
+  const [prodDrafts, setProdDrafts] = useState({})
+
+  // Batch CRUD state
+  const [batchSearch, setBatchSearch] = useState('')
+  const [newBatchNo, setNewBatchNo] = useState('')
+  const [newBatchRegion, setNewBatchRegion] = useState(1)
+  const [newBatchStatus, setNewBatchStatus] = useState(1)
+  const [newBatchResi, setNewBatchResi] = useState('')
+  const [batchDrafts, setBatchDrafts] = useState({})
+
+  // Buyer CRUD state
+  const [buyerSearch, setBuyerSearch] = useState('')
+  const [newBuyerName, setNewBuyerName] = useState('')
+  const [newBuyerHp, setNewBuyerHp] = useState('')
+  const [newBuyerEmail, setNewBuyerEmail] = useState('')
+  const [buyerDrafts, setBuyerDrafts] = useState({})
+
+  // Order CRUD state
+  const [orderSearch, setOrderSearch] = useState('')
+  const [newOrderBuyer, setNewOrderBuyer] = useState('')
+  const [newOrderProductName, setNewOrderProductName] = useState('')
+  const [newOrderQty, setNewOrderQty] = useState('1')
+  const [newOrderPrice, setNewOrderPrice] = useState('15000')
+  const [orderDrafts, setOrderDrafts] = useState({})
+
+  const handleRefreshBackend = async () => {
+    if (!refreshBackendData) return
+    setIsSyncingBackend(true)
+    await refreshBackendData()
+    setIsSyncingBackend(false)
+  }
+
+  // Handlers Produk CRUD
+  const handleSearchProducts = async (e) => {
+    e.preventDefault()
+    try {
+      await searchDbProducts(prodSearch, 30, 0)
+    } catch (err) {
+      alert(err?.message || 'Gagal mencari produk')
+    }
+  }
+
+  const handleCreateProduct = async (e) => {
+    e.preventDefault()
+    if (!newProdName.trim()) return
+    try {
+      await createDbProduct({
+        nama_barang: newProdName.trim(),
+        harga: Number(newProdPrice) || 0,
+      })
+      setNewProdName('')
+      setNewProdPrice('15000')
+    } catch (err) {
+      alert(err?.message || 'Gagal menambah produk')
+    }
+  }
+
+  const handleSaveProduct = async (prod) => {
+    const draft = prodDrafts[prod.product_id] || {}
+    try {
+      await updateDbProduct(prod.product_id, {
+        nama_barang: draft.nama_barang !== undefined ? draft.nama_barang : prod.nama_barang,
+        harga: draft.harga !== undefined ? Number(draft.harga) : Number(prod.harga),
+      })
+    } catch (err) {
+      alert(err?.message || 'Gagal memperbarui produk')
+    }
+  }
+
+  const handleDeleteProduct = async (prod) => {
+    if (!window.confirm(`Hapus produk "${prod.nama_barang}" (#${prod.product_id}) dari Supabase?`)) return
+    try {
+      await deleteDbProduct(prod.product_id)
+    } catch (err) {
+      alert(err?.message || 'Gagal menghapus produk')
+    }
+  }
+
+  // Handlers Batch CRUD
+  const handleSearchBatches = async (e) => {
+    e.preventDefault()
+    try {
+      await searchDbBatches(batchSearch, 30, 0)
+    } catch (err) {
+      alert(err?.message || 'Gagal mencari batch')
+    }
+  }
+
+  const handleCreateBatch = async (e) => {
+    e.preventDefault()
+    if (!newBatchNo.trim()) return
+    try {
+      await createDbBatch({
+        no_batch: newBatchNo.trim(),
+        region_id: Number(newBatchRegion) || regions[0]?.region_id || 1,
+        status_id: Number(newBatchStatus) || batchStatuses[0]?.status_id || 1,
+        resi: newBatchResi.trim() || null,
+      })
+      setNewBatchNo('')
+      setNewBatchResi('')
+    } catch (err) {
+      alert(err?.message || 'Gagal membuat batch')
+    }
+  }
+
+  const handleSaveBatch = async (batch) => {
+    const draft = batchDrafts[batch.batch_id] || {}
+    const statusId = draft.status_id ?? batch.status_id
+    const resi = draft.resi !== undefined ? draft.resi : (batch.resi || '')
+    try {
+      await updateBatchInfo(batch.batch_id, statusId, resi)
+    } catch (err) {
+      alert(err?.message || 'Gagal memperbarui batch')
+    }
+  }
+
+  const handleDeleteBatch = async (batch) => {
+    if (!window.confirm(`Hapus batch "${batch.no_batch}" (#${batch.batch_id}) dari Supabase?`)) return
+    try {
+      await deleteDbBatch(batch.batch_id)
+    } catch (err) {
+      alert(err?.message || 'Gagal menghapus batch')
+    }
+  }
+
+  // Handlers Buyer CRUD
+  const handleSearchBuyers = async (e) => {
+    e.preventDefault()
+    try {
+      await searchDbBuyers(buyerSearch, 30, 0)
+    } catch (err) {
+      alert(err?.message || 'Gagal mencari buyer')
+    }
+  }
+
+  const handleCreateBuyer = async (e) => {
+    e.preventDefault()
+    if (!newBuyerName.trim()) return
+    try {
+      await createDbBuyer({
+        nama_buyer: newBuyerName.trim(),
+        no_hp: newBuyerHp.trim() || null,
+        email: newBuyerEmail.trim() || null,
+      })
+      setNewBuyerName('')
+      setNewBuyerHp('')
+      setNewBuyerEmail('')
+    } catch (err) {
+      alert(err?.message || 'Gagal menambah buyer')
+    }
+  }
+
+  const handleSaveBuyer = async (buyer) => {
+    const draft = buyerDrafts[buyer.buyer_id] || {}
+    try {
+      await updateDbBuyer(buyer.buyer_id, {
+        nama_buyer: draft.nama_buyer !== undefined ? draft.nama_buyer : buyer.nama_buyer,
+        no_hp: draft.no_hp !== undefined ? draft.no_hp : buyer.no_hp,
+        email: draft.email !== undefined ? draft.email : buyer.email,
+      })
+    } catch (err) {
+      alert(err?.message || 'Gagal memperbarui buyer')
+    }
+  }
+
+  const handleDeleteBuyer = async (buyer) => {
+    if (!window.confirm(`Hapus buyer "${buyer.nama_buyer}" (#${buyer.buyer_id})?`)) return
+    try {
+      await deleteDbBuyer(buyer.buyer_id)
+    } catch (err) {
+      alert(err?.message || 'Gagal menghapus buyer')
+    }
+  }
+
+  // Handlers Orders CRUD
+  const handleSearchOrders = async (e) => {
+    e.preventDefault()
+    try {
+      await searchDbOrders(orderSearch, '', 30, 0)
+    } catch (err) {
+      alert(err?.message || 'Gagal mencari pesanan')
+    }
+  }
+
+  const handleCreateOrder = async (e) => {
+    e.preventDefault()
+    if (!newOrderBuyer.trim() || !newOrderProductName.trim()) return
+    try {
+      await createDbOrder({
+        nama_buyer: newOrderBuyer.trim(),
+        items: [
+          {
+            nama_barang: newOrderProductName.trim(),
+            jumlah_barang: Math.max(1, Number(newOrderQty) || 1),
+            harga_barang: Math.max(0, Number(newOrderPrice) || 0),
+          },
+        ],
+      })
+      setNewOrderBuyer('')
+      setNewOrderProductName('')
+      setNewOrderQty('1')
+      setNewOrderPrice('15000')
+    } catch (err) {
+      alert(err?.message || 'Gagal membuat pesanan')
+    }
+  }
+
+  const handleSaveOrder = async (order) => {
+    const draft = orderDrafts[order.order_id] || {}
+    const metodeId = draft.metode_id ?? order.metode_id ?? paymentMethods[0]?.metode_id ?? 1
+    const statusPayment = draft.status_payment ?? order.status_payment ?? 'PAID'
+    try {
+      await updateDbOrder(order.order_id, {
+        metode_id: Number(metodeId),
+        status_payment: statusPayment,
+      })
+    } catch (err) {
+      alert(err?.message || 'Gagal memperbarui pesanan')
+    }
+  }
+
+  const handleDeleteOrder = async (order) => {
+    if (!window.confirm(`Hapus pesanan #${order.order_id} (${order.nama_buyer}) dari Supabase?`)) return
+    try {
+      await deleteDbOrder(order.order_id)
+    } catch (err) {
+      alert(err?.message || 'Gagal menghapus pesanan')
+    }
+  }
 
   // Sesi Login Admin (Autentikasi Email & Password Khusus)
   const [isAdminLoggedIn, setIsAdminLoggedIn] = useState(() => {
@@ -784,6 +1051,501 @@ export default function FigmaAdmin() {
             </div>
           </div>
         </div>
+
+        {/* ── SECTION BACKEND DATABASE: SUPABASE POSTGRESQL CRUD ── */}
+        <section className="figma-admin-panel" style={{ marginTop: 24 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, marginBottom: 16 }}>
+            <div>
+              <h2 className="panel-title" style={{ marginBottom: 4 }}>
+                Database Supabase PostgreSQL (CRUD)
+              </h2>
+              <p style={{ fontSize: 13, color: '#64748b', margin: 0 }}>
+                API: <code>{apiBaseUrl}</code> · Status:{' '}
+                <strong style={{ color: apiStatus === 'connected' ? '#15803d' : '#b45309' }}>
+                  {apiStatus === 'connected'
+                    ? `Terhubung (${dbInfo?.mode || 'postgres'})`
+                    : apiStatus === 'checking'
+                    ? 'Memeriksa...'
+                    : 'Offline'}
+                </strong>
+                {apiStatus === 'connected' && dbInfo?.counts
+                  ? ` · Produk: ${dbInfo.counts.produk} | Batch: ${dbInfo.counts.batch} | Buyer: ${dbInfo.counts.buyer} | Pesanan: ${dbInfo.counts.pesanan}`
+                  : ''}
+                {apiStatus === 'offline' && apiError ? ` (${apiError})` : ''}
+              </p>
+            </div>
+            <button
+              type="button"
+              className="figma-admin-btn-secondary"
+              onClick={handleRefreshBackend}
+              disabled={isSyncingBackend}
+            >
+              {isSyncingBackend ? 'Menyegarkan...' : 'Refresh Data DB'}
+            </button>
+          </div>
+
+          {/* Tab Selector */}
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 16 }}>
+            {[
+              { id: 'products', label: `Produk (${dbInfo?.counts?.produk ?? backendProducts.length})` },
+              { id: 'batches', label: `Batch PO (${dbInfo?.counts?.batch ?? batches.length})` },
+              { id: 'buyers', label: `Buyer (${dbInfo?.counts?.buyer ?? backendBuyers.length})` },
+              { id: 'orders', label: `Pesanan (${dbInfo?.counts?.pesanan ?? backendOrders.length})` },
+            ].map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                className={dbTab === tab.id ? 'figma-admin-btn-primary' : 'figma-admin-btn-secondary'}
+                onClick={() => setDbTab(tab.id)}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
+          {/* TAB 1: PRODUK CRUD */}
+          {dbTab === 'products' && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 12 }}>
+                <form onSubmit={handleCreateProduct} style={{ display: 'flex', gap: 8, flexWrap: 'wrap', border: '1px solid #e2e8f0', borderRadius: 10, padding: 12 }}>
+                  <input
+                    type="text"
+                    className="edit-text-input"
+                    style={{ flex: 2, minWidth: 160 }}
+                    placeholder="Nama produk baru..."
+                    value={newProdName}
+                    onChange={(e) => setNewProdName(e.target.value)}
+                    required
+                  />
+                  <input
+                    type="number"
+                    min="0"
+                    className="edit-text-input"
+                    style={{ width: 110 }}
+                    placeholder="Harga"
+                    value={newProdPrice}
+                    onChange={(e) => setNewProdPrice(e.target.value)}
+                  />
+                  <button type="submit" className="figma-admin-btn-primary">
+                    + Tambah Produk
+                  </button>
+                </form>
+
+                <form onSubmit={handleSearchProducts} style={{ display: 'flex', gap: 8, border: '1px solid #e2e8f0', borderRadius: 10, padding: 12 }}>
+                  <input
+                    type="text"
+                    className="edit-text-input"
+                    style={{ flex: 1 }}
+                    placeholder="Cari produk di Supabase..."
+                    value={prodSearch}
+                    onChange={(e) => setProdSearch(e.target.value)}
+                  />
+                  <button type="submit" className="figma-admin-btn-secondary">
+                    Cari
+                  </button>
+                </form>
+              </div>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxHeight: 380, overflowY: 'auto' }}>
+                {backendProducts.length === 0 ? (
+                  <p style={{ fontSize: 13, color: '#64748b', margin: 0 }}>Tidak ada data produk.</p>
+                ) : (
+                  backendProducts.map((p) => {
+                    const draft = prodDrafts[p.product_id] || {}
+                    const nameVal = draft.nama_barang !== undefined ? draft.nama_barang : p.nama_barang
+                    const priceVal = draft.harga !== undefined ? draft.harga : Number(p.harga || 0)
+                    return (
+                      <div key={p.product_id} style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', border: '1px solid #e2e8f0', borderRadius: 10, padding: 10 }}>
+                        <span style={{ fontSize: 12, fontWeight: 700, color: '#64748b', minWidth: 46 }}>#{p.product_id}</span>
+                        <input
+                          type="text"
+                          className="edit-text-input"
+                          style={{ flex: 2, minWidth: 180 }}
+                          value={nameVal}
+                          onChange={(e) =>
+                            setProdDrafts((prev) => ({
+                              ...prev,
+                              [p.product_id]: { ...prev[p.product_id], nama_barang: e.target.value },
+                            }))
+                          }
+                        />
+                        <input
+                          type="number"
+                          min="0"
+                          className="edit-text-input"
+                          style={{ width: 120 }}
+                          value={priceVal}
+                          onChange={(e) =>
+                            setProdDrafts((prev) => ({
+                              ...prev,
+                              [p.product_id]: { ...prev[p.product_id], harga: e.target.value },
+                            }))
+                          }
+                        />
+                        <button type="button" className="figma-admin-btn-primary" onClick={() => handleSaveProduct(p)}>
+                          Simpan
+                        </button>
+                        <button type="button" className="admin-delete-btn" onClick={() => handleDeleteProduct(p)}>
+                          Hapus
+                        </button>
+                      </div>
+                    )
+                  })
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* TAB 2: BATCH PO CRUD */}
+          {dbTab === 'batches' && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 12 }}>
+                <form onSubmit={handleCreateBatch} style={{ display: 'flex', gap: 8, flexWrap: 'wrap', border: '1px solid #e2e8f0', borderRadius: 10, padding: 12 }}>
+                  <input
+                    type="text"
+                    className="edit-text-input"
+                    style={{ width: 110 }}
+                    placeholder="No Batch"
+                    value={newBatchNo}
+                    onChange={(e) => setNewBatchNo(e.target.value)}
+                    required
+                  />
+                  <select
+                    className="edit-text-input"
+                    value={newBatchRegion}
+                    onChange={(e) => setNewBatchRegion(Number(e.target.value))}
+                  >
+                    {(regions.length > 0 ? regions : [{ region_id: 1, nama_region: 'China' }]).map((r) => (
+                      <option key={r.region_id} value={r.region_id}>{r.kode_region} - {r.nama_region}</option>
+                    ))}
+                  </select>
+                  <select
+                    className="edit-text-input"
+                    value={newBatchStatus}
+                    onChange={(e) => setNewBatchStatus(Number(e.target.value))}
+                  >
+                    {(batchStatuses.length > 0 ? batchStatuses : [{ status_id: 1, nama_status: 'ORDERED' }]).map((s) => (
+                      <option key={s.status_id} value={s.status_id}>{s.nama_status}</option>
+                    ))}
+                  </select>
+                  <input
+                    type="text"
+                    className="edit-text-input"
+                    style={{ flex: 1, minWidth: 110 }}
+                    placeholder="Resi (opsional)"
+                    value={newBatchResi}
+                    onChange={(e) => setNewBatchResi(e.target.value)}
+                  />
+                  <button type="submit" className="figma-admin-btn-primary">
+                    + Tambah Batch
+                  </button>
+                </form>
+
+                <form onSubmit={handleSearchBatches} style={{ display: 'flex', gap: 8, border: '1px solid #e2e8f0', borderRadius: 10, padding: 12 }}>
+                  <input
+                    type="text"
+                    className="edit-text-input"
+                    style={{ flex: 1 }}
+                    placeholder="Cari nomor batch / resi..."
+                    value={batchSearch}
+                    onChange={(e) => setBatchSearch(e.target.value)}
+                  />
+                  <button type="submit" className="figma-admin-btn-secondary">
+                    Cari
+                  </button>
+                </form>
+              </div>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxHeight: 380, overflowY: 'auto' }}>
+                {batches.length === 0 ? (
+                  <p style={{ fontSize: 13, color: '#64748b', margin: 0 }}>Tidak ada data batch.</p>
+                ) : (
+                  batches.map((b) => {
+                    const draft = batchDrafts[b.batch_id] || {}
+                    const statusVal = draft.status_id ?? b.status_id
+                    const resiVal = draft.resi !== undefined ? draft.resi : (b.resi || '')
+                    return (
+                      <div key={b.batch_id} style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', border: '1px solid #e2e8f0', borderRadius: 10, padding: 10 }}>
+                        <span style={{ fontSize: 12, fontWeight: 700, minWidth: 110 }}>
+                          #{b.batch_id} · Batch {b.no_batch} ({b.kode_region || '-'})
+                        </span>
+                        <select
+                          className="edit-text-input"
+                          style={{ flex: 1, minWidth: 150 }}
+                          value={statusVal}
+                          onChange={(e) =>
+                            setBatchDrafts((prev) => ({
+                              ...prev,
+                              [b.batch_id]: { ...prev[b.batch_id], status_id: Number(e.target.value) },
+                            }))
+                          }
+                        >
+                          {(batchStatuses.length > 0 ? batchStatuses : [{ status_id: 1, nama_status: 'ORDERED' }]).map((st) => (
+                            <option key={st.status_id} value={st.status_id}>{st.nama_status}</option>
+                          ))}
+                        </select>
+                        <input
+                          type="text"
+                          className="edit-text-input"
+                          style={{ flex: 1, minWidth: 140 }}
+                          placeholder="Nomor Resi"
+                          value={resiVal}
+                          onChange={(e) =>
+                            setBatchDrafts((prev) => ({
+                              ...prev,
+                              [b.batch_id]: { ...prev[b.batch_id], resi: e.target.value },
+                            }))
+                          }
+                        />
+                        <button type="button" className="figma-admin-btn-primary" onClick={() => handleSaveBatch(b)}>
+                          Simpan
+                        </button>
+                        <button type="button" className="admin-delete-btn" onClick={() => handleDeleteBatch(b)}>
+                          Hapus
+                        </button>
+                      </div>
+                    )
+                  })
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* TAB 3: BUYER CRUD */}
+          {dbTab === 'buyers' && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 12 }}>
+                <form onSubmit={handleCreateBuyer} style={{ display: 'flex', gap: 8, flexWrap: 'wrap', border: '1px solid #e2e8f0', borderRadius: 10, padding: 12 }}>
+                  <input
+                    type="text"
+                    className="edit-text-input"
+                    style={{ flex: 1, minWidth: 140 }}
+                    placeholder="Nama buyer..."
+                    value={newBuyerName}
+                    onChange={(e) => setNewBuyerName(e.target.value)}
+                    required
+                  />
+                  <input
+                    type="text"
+                    className="edit-text-input"
+                    style={{ width: 130 }}
+                    placeholder="No HP"
+                    value={newBuyerHp}
+                    onChange={(e) => setNewBuyerHp(e.target.value)}
+                  />
+                  <input
+                    type="email"
+                    className="edit-text-input"
+                    style={{ flex: 1, minWidth: 150 }}
+                    placeholder="Email (opsional)"
+                    value={newBuyerEmail}
+                    onChange={(e) => setNewBuyerEmail(e.target.value)}
+                  />
+                  <button type="submit" className="figma-admin-btn-primary">
+                    + Tambah Buyer
+                  </button>
+                </form>
+
+                <form onSubmit={handleSearchBuyers} style={{ display: 'flex', gap: 8, border: '1px solid #e2e8f0', borderRadius: 10, padding: 12 }}>
+                  <input
+                    type="text"
+                    className="edit-text-input"
+                    style={{ flex: 1 }}
+                    placeholder="Cari buyer di Supabase..."
+                    value={buyerSearch}
+                    onChange={(e) => setBuyerSearch(e.target.value)}
+                  />
+                  <button type="submit" className="figma-admin-btn-secondary">
+                    Cari
+                  </button>
+                </form>
+              </div>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxHeight: 380, overflowY: 'auto' }}>
+                {backendBuyers.length === 0 ? (
+                  <p style={{ fontSize: 13, color: '#64748b', margin: 0 }}>Tidak ada data buyer.</p>
+                ) : (
+                  backendBuyers.map((by) => {
+                    const draft = buyerDrafts[by.buyer_id] || {}
+                    const nameVal = draft.nama_buyer !== undefined ? draft.nama_buyer : by.nama_buyer
+                    const hpVal = draft.no_hp !== undefined ? draft.no_hp : (by.no_hp || '')
+                    const emailVal = draft.email !== undefined ? draft.email : (by.email || '')
+                    return (
+                      <div key={by.buyer_id} style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', border: '1px solid #e2e8f0', borderRadius: 10, padding: 10 }}>
+                        <span style={{ fontSize: 12, fontWeight: 700, color: '#64748b', minWidth: 46 }}>#{by.buyer_id}</span>
+                        <input
+                          type="text"
+                          className="edit-text-input"
+                          style={{ flex: 1, minWidth: 150 }}
+                          value={nameVal}
+                          onChange={(e) =>
+                            setBuyerDrafts((prev) => ({
+                              ...prev,
+                              [by.buyer_id]: { ...prev[by.buyer_id], nama_buyer: e.target.value },
+                            }))
+                          }
+                        />
+                        <input
+                          type="text"
+                          className="edit-text-input"
+                          style={{ width: 130 }}
+                          placeholder="No HP"
+                          value={hpVal}
+                          onChange={(e) =>
+                            setBuyerDrafts((prev) => ({
+                              ...prev,
+                              [by.buyer_id]: { ...prev[by.buyer_id], no_hp: e.target.value },
+                            }))
+                          }
+                        />
+                        <input
+                          type="email"
+                          className="edit-text-input"
+                          style={{ flex: 1, minWidth: 160 }}
+                          placeholder="Email"
+                          value={emailVal}
+                          onChange={(e) =>
+                            setBuyerDrafts((prev) => ({
+                              ...prev,
+                              [by.buyer_id]: { ...prev[by.buyer_id], email: e.target.value },
+                            }))
+                          }
+                        />
+                        <button type="button" className="figma-admin-btn-primary" onClick={() => handleSaveBuyer(by)}>
+                          Simpan
+                        </button>
+                        <button type="button" className="admin-delete-btn" onClick={() => handleDeleteBuyer(by)}>
+                          Hapus
+                        </button>
+                      </div>
+                    )
+                  })
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* TAB 4: ORDERS CRUD */}
+          {dbTab === 'orders' && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 12 }}>
+                <form onSubmit={handleCreateOrder} style={{ display: 'flex', gap: 8, flexWrap: 'wrap', border: '1px solid #e2e8f0', borderRadius: 10, padding: 12 }}>
+                  <input
+                    type="text"
+                    className="edit-text-input"
+                    style={{ flex: 1, minWidth: 130 }}
+                    placeholder="Nama buyer..."
+                    value={newOrderBuyer}
+                    onChange={(e) => setNewOrderBuyer(e.target.value)}
+                    required
+                  />
+                  <input
+                    type="text"
+                    className="edit-text-input"
+                    style={{ flex: 1, minWidth: 150 }}
+                    placeholder="Nama produk..."
+                    value={newOrderProductName}
+                    onChange={(e) => setNewOrderProductName(e.target.value)}
+                    required
+                  />
+                  <input
+                    type="number"
+                    min="1"
+                    className="edit-text-input"
+                    style={{ width: 70 }}
+                    value={newOrderQty}
+                    onChange={(e) => setNewOrderQty(e.target.value)}
+                  />
+                  <input
+                    type="number"
+                    min="0"
+                    className="edit-text-input"
+                    style={{ width: 100 }}
+                    value={newOrderPrice}
+                    onChange={(e) => setNewOrderPrice(e.target.value)}
+                  />
+                  <button type="submit" className="figma-admin-btn-primary">
+                    + Buat Pesanan
+                  </button>
+                </form>
+
+                <form onSubmit={handleSearchOrders} style={{ display: 'flex', gap: 8, border: '1px solid #e2e8f0', borderRadius: 10, padding: 12 }}>
+                  <input
+                    type="text"
+                    className="edit-text-input"
+                    style={{ flex: 1 }}
+                    placeholder="Cari nama buyer / order ID / batch..."
+                    value={orderSearch}
+                    onChange={(e) => setOrderSearch(e.target.value)}
+                  />
+                  <button type="submit" className="figma-admin-btn-secondary">
+                    Cari
+                  </button>
+                </form>
+              </div>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxHeight: 380, overflowY: 'auto' }}>
+                {backendOrders.length === 0 ? (
+                  <p style={{ fontSize: 13, color: '#64748b', margin: 0 }}>Tidak ada data pesanan.</p>
+                ) : (
+                  backendOrders.map((ord) => {
+                    const draft = orderDrafts[ord.order_id] || {}
+                    const statusVal = draft.status_payment ?? ord.status_payment ?? 'UNPAID'
+                    const metodeVal = draft.metode_id ?? ord.metode_id ?? paymentMethods[0]?.metode_id ?? 1
+                    const isPaid = String(statusVal).toUpperCase() === 'PAID'
+                    return (
+                      <div key={ord.order_id} style={{ border: '1px solid #e2e8f0', borderRadius: 10, padding: 10, fontSize: 13 }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 6 }}>
+                          <strong>#{ord.order_id} · {ord.nama_buyer}</strong>
+                          <span style={{ color: '#475569' }}>
+                            Batch {ord.no_batch} · {ord.total_barang} pcs · Rp{Number(ord.total_harga || 0).toLocaleString('id-ID')}
+                          </span>
+                        </div>
+                        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                          <select
+                            className="edit-text-input"
+                            style={{ width: 120, fontWeight: 700, color: isPaid ? '#15803d' : '#b45309' }}
+                            value={statusVal}
+                            onChange={(e) =>
+                              setOrderDrafts((prev) => ({
+                                ...prev,
+                                [ord.order_id]: { ...prev[ord.order_id], status_payment: e.target.value },
+                              }))
+                            }
+                          >
+                            <option value="UNPAID">UNPAID</option>
+                            <option value="PAID">PAID</option>
+                          </select>
+                          <select
+                            className="edit-text-input"
+                            style={{ flex: 1, minWidth: 140 }}
+                            value={metodeVal}
+                            onChange={(e) =>
+                              setOrderDrafts((prev) => ({
+                                ...prev,
+                                [ord.order_id]: { ...prev[ord.order_id], metode_id: Number(e.target.value) },
+                              }))
+                            }
+                          >
+                            {(paymentMethods.length > 0 ? paymentMethods : [{ metode_id: 1, nama_metode: 'QRIS' }]).map((m) => (
+                              <option key={m.metode_id} value={m.metode_id}>{m.nama_metode}</option>
+                            ))}
+                          </select>
+                          <button type="button" className="figma-admin-btn-primary" onClick={() => handleSaveOrder(ord)}>
+                            Simpan
+                          </button>
+                          <button type="button" className="admin-delete-btn" onClick={() => handleDeleteOrder(ord)}>
+                            Hapus
+                          </button>
+                        </div>
+                      </div>
+                    )
+                  })
+                )}
+              </div>
+            </div>
+          )}
+        </section>
       </main>
 
       {/* ── MODAL EDIT STATUS & SLOT PHOTOCARD ── */}

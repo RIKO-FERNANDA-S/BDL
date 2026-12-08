@@ -1,5 +1,27 @@
-import { createContext, useContext, useState, useEffect } from 'react'
+import { createContext, useContext, useState, useEffect, useCallback } from 'react'
 import { FIGMA_CATALOG_CARDS, DEFAULT_GROUPS } from '../data/figmaCatalog'
+import {
+  API_BASE_URL,
+  checkHealth,
+  fetchProdukAndBatches,
+  fetchProducts,
+  createProduct,
+  updateProduct,
+  deleteProduct,
+  fetchBatches,
+  createBatch,
+  updateBatch,
+  deleteBatch,
+  fetchBuyers,
+  createBuyer,
+  updateBuyer,
+  deleteBuyer,
+  fetchOrders,
+  createOrder,
+  payOrder,
+  updateOrder,
+  deleteOrder,
+} from '../services/api'
 
 const SESSION_KEY = 'closerz_user_session'
 const REGISTERED_USERS_KEY = 'closerz_registered_users'
@@ -151,6 +173,52 @@ export function AppProvider({ children }) {
   const [toast, setToast] = useState(null)
   const [slots, setSlots] = useState(() => getInitialSlots(catalogCards))
 
+  // Backend API State (Node Express + Supabase PostgreSQL)
+  const [apiStatus, setApiStatus] = useState('checking') // 'checking' | 'connected' | 'offline'
+  const [apiError, setApiError] = useState(null)
+  const [dbInfo, setDbInfo] = useState({ mode: null, host: null, counts: null })
+  const [batches, setBatches] = useState([])
+  const [backendProducts, setBackendProducts] = useState([])
+  const [backendOrders, setBackendOrders] = useState([])
+  const [backendBuyers, setBackendBuyers] = useState([])
+  const [paymentMethods, setPaymentMethods] = useState([])
+  const [batchStatuses, setBatchStatuses] = useState([])
+  const [regions, setRegions] = useState([])
+
+  const refreshBackendData = useCallback(async () => {
+    try {
+      const [healthRes, produkRes, ordersRes, buyersRes] = await Promise.all([
+        checkHealth(),
+        fetchProdukAndBatches(),
+        fetchOrders({ limit: 30 }),
+        fetchBuyers({ limit: 30 }),
+      ])
+      setDbInfo({
+        mode: healthRes?.mode || null,
+        host: healthRes?.host || null,
+        counts: healthRes?.counts || null,
+      })
+      setBatches(Array.isArray(produkRes?.batches) ? produkRes.batches : [])
+      setBackendProducts(Array.isArray(produkRes?.products) ? produkRes.products : [])
+      setPaymentMethods(Array.isArray(produkRes?.payment_methods) ? produkRes.payment_methods : [])
+      setBatchStatuses(Array.isArray(produkRes?.statuses) ? produkRes.statuses : [])
+      setRegions(Array.isArray(produkRes?.regions) ? produkRes.regions : [])
+      setBackendOrders(Array.isArray(ordersRes?.orders) ? ordersRes.orders : [])
+      setBackendBuyers(Array.isArray(buyersRes?.buyers) ? buyersRes.buyers : [])
+      setApiStatus('connected')
+      setApiError(null)
+      return true
+    } catch (err) {
+      setApiStatus('offline')
+      setApiError(err?.message || 'Backend tidak dapat dijangkau')
+      return false
+    }
+  }, [])
+
+  useEffect(() => {
+    refreshBackendData()
+  }, [refreshBackendData])
+
   // Sync orders to localStorage
   useEffect(() => {
     try {
@@ -158,7 +226,7 @@ export function AppProvider({ children }) {
     } catch { }
   }, [orders])
 
-  const addOrder = (orderData) => {
+  const addOrder = async (orderData) => {
     const newOrder = {
       id: orderData.code || 'GCZ-' + Date.now().toString(36).toUpperCase(),
       createdAt: new Date().toISOString(),
@@ -173,6 +241,45 @@ export function AppProvider({ children }) {
       recipientName: orderData.recipientName || '',
       phone: orderData.phone || '',
       address: orderData.address || '',
+      notes: orderData.notes || '',
+      backendOrderId: null,
+      backendSynced: false,
+      statusPayment: 'UNPAID',
+    }
+
+    // Kirim pesanan ke Backend PHP + MySQL jika tersedia
+    try {
+      const activeBatchId = orderData.batchId || (batches[0]?.batch_id ? Number(batches[0].batch_id) : 0)
+      const noteParts = [
+        `Kode: ${newOrder.id}`,
+        newOrder.phone ? `HP: ${newOrder.phone}` : '',
+        newOrder.address ? `Alamat: ${newOrder.address}` : '',
+        `Skema: ${newOrder.paymentOption === 'dp50' ? 'DP 50%' : 'Full'}`,
+        newOrder.notes ? `Catatan: ${newOrder.notes}` : '',
+      ].filter(Boolean)
+
+      const res = await createOrder({
+        nama_buyer: newOrder.recipientName || user?.name || user?.email || 'Guest',
+        batch_id: activeBatchId,
+        metode_id: orderData.metodeId ?? null,
+        notes: noteParts.join(' | '),
+        items: (orderData.items || []).map((item) => ({
+          product_id: Number(item.backendProductId) || 0,
+          nama_barang: `${item.name}${item.edition ? ' - ' + item.edition : ''}`,
+          jumlah_barang: item.qty || 1,
+          harga_barang: item.price || 0,
+        })),
+      })
+
+      newOrder.backendOrderId = res?.order_id ?? null
+      newOrder.backendSynced = true
+      newOrder.statusPayment = res?.status_payment || 'UNPAID'
+      setApiStatus('connected')
+      setApiError(null)
+      refreshBackendData()
+    } catch (err) {
+      newOrder.backendSynced = false
+      newOrder.backendSyncError = err?.message || 'Backend offline'
     }
 
     setOrders((prev) => [newOrder, ...prev])
@@ -378,8 +485,140 @@ export function AppProvider({ children }) {
     }
     setCatalogCards((prev) => [...prev, newCard])
     setSlots((prev) => ({ ...prev, [newId]: newCard.slots }))
+    createProduct({
+      nama_barang: `${newCard.name} - ${newCard.edition}`,
+      harga: newCard.price,
+      gambar_url: typeof newCard.image === 'string' && newCard.image.startsWith('http') ? newCard.image : null,
+    })
+      .then(() => refreshBackendData())
+      .catch(() => {})
     showToast(`Photocard ${newCard.name} (${newCard.status}) berhasil ditambahkan ke katalog!`)
     return true
+  }
+
+  // ── SUPABASE CRUD ACTIONS ──
+  const searchDbProducts = async (search = '', limit = 30, offset = 0) => {
+    const res = await fetchProducts({ search, limit, offset })
+    if (Array.isArray(res?.products)) setBackendProducts(res.products)
+    return res
+  }
+
+  const createDbProduct = async (payload) => {
+    const res = await createProduct(payload)
+    await refreshBackendData()
+    showToast(`Produk "${payload.nama_barang}" berhasil ditambahkan ke Supabase!`)
+    return res
+  }
+
+  const updateDbProduct = async (productId, payload) => {
+    const res = await updateProduct(productId, payload)
+    await refreshBackendData()
+    showToast(`Produk #${productId} berhasil diperbarui!`)
+    return res
+  }
+
+  const deleteDbProduct = async (productId) => {
+    const res = await deleteProduct(productId)
+    await refreshBackendData()
+    showToast(`Produk #${productId} berhasil dihapus!`)
+    return res
+  }
+
+  const searchDbBatches = async (search = '', limit = 30, offset = 0) => {
+    const res = await fetchBatches({ search, limit, offset })
+    if (Array.isArray(res?.batches)) setBatches(res.batches)
+    return res
+  }
+
+  const createDbBatch = async (payload) => {
+    const res = await createBatch(payload)
+    await refreshBackendData()
+    showToast(`Batch "${payload.no_batch}" berhasil dibuat!`)
+    return res
+  }
+
+  const updateBatchInfo = async (batchId, statusId, resi = null, extra = {}) => {
+    const res = await updateBatch({
+      batch_id: Number(batchId),
+      status_id: Number(statusId),
+      resi: resi && resi.trim() !== '' ? resi.trim() : null,
+      ...extra,
+    })
+    await refreshBackendData()
+    showToast(`Data batch #${batchId} berhasil diperbarui!`)
+    return res
+  }
+
+  const deleteDbBatch = async (batchId) => {
+    const res = await deleteBatch(batchId)
+    await refreshBackendData()
+    showToast(`Batch #${batchId} berhasil dihapus!`)
+    return res
+  }
+
+  const searchDbBuyers = async (search = '', limit = 30, offset = 0) => {
+    const res = await fetchBuyers({ search, limit, offset })
+    if (Array.isArray(res?.buyers)) setBackendBuyers(res.buyers)
+    return res
+  }
+
+  const createDbBuyer = async (payload) => {
+    const res = await createBuyer(payload)
+    await refreshBackendData()
+    showToast(`Buyer "${payload.nama_buyer}" berhasil ditambahkan!`)
+    return res
+  }
+
+  const updateDbBuyer = async (buyerId, payload) => {
+    const res = await updateBuyer(buyerId, payload)
+    await refreshBackendData()
+    showToast(`Buyer #${buyerId} berhasil diperbarui!`)
+    return res
+  }
+
+  const deleteDbBuyer = async (buyerId) => {
+    const res = await deleteBuyer(buyerId)
+    await refreshBackendData()
+    showToast(`Buyer #${buyerId} berhasil dihapus!`)
+    return res
+  }
+
+  const searchDbOrders = async (search = '', status = '', limit = 30, offset = 0) => {
+    const res = await fetchOrders({ search, status, limit, offset })
+    if (Array.isArray(res?.orders)) setBackendOrders(res.orders)
+    return res
+  }
+
+  const createDbOrder = async (payload) => {
+    const res = await createOrder(payload)
+    await refreshBackendData()
+    showToast(`Pesanan #${res?.order_id || ''} berhasil dibuat di Supabase!`)
+    return res
+  }
+
+  const confirmOrderPayment = async (orderId, metodeId, statusPayment = 'PAID') => {
+    const res = await payOrder({
+      order_id: Number(orderId),
+      metode_id: Number(metodeId),
+      status_payment: statusPayment,
+    })
+    await refreshBackendData()
+    showToast(`Pembayaran pesanan #${orderId} diperbarui (${statusPayment})`)
+    return res
+  }
+
+  const updateDbOrder = async (orderId, payload) => {
+    const res = await updateOrder(orderId, payload)
+    await refreshBackendData()
+    showToast(`Pesanan #${orderId} berhasil diperbarui!`)
+    return res
+  }
+
+  const deleteDbOrder = async (orderId) => {
+    const res = await deleteOrder(orderId)
+    await refreshBackendData()
+    showToast(`Pesanan #${orderId} berhasil dihapus!`)
+    return res
   }
 
   const increaseSlot = (cardId, amount = 1) => {
@@ -531,6 +770,36 @@ export function AppProvider({ children }) {
         orders,
         userOrders,
         addOrder,
+        // Backend API sync state & actions
+        apiBaseUrl: API_BASE_URL,
+        apiStatus,
+        apiError,
+        dbInfo,
+        batches,
+        backendProducts,
+        backendOrders,
+        backendBuyers,
+        paymentMethods,
+        batchStatuses,
+        regions,
+        refreshBackendData,
+        searchDbProducts,
+        createDbProduct,
+        updateDbProduct,
+        deleteDbProduct,
+        searchDbBatches,
+        createDbBatch,
+        updateBatchInfo,
+        deleteDbBatch,
+        searchDbBuyers,
+        createDbBuyer,
+        updateDbBuyer,
+        deleteDbBuyer,
+        searchDbOrders,
+        createDbOrder,
+        confirmOrderPayment,
+        updateDbOrder,
+        deleteDbOrder,
       }}
     >
       {children}

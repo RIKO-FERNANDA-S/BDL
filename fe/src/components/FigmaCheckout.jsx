@@ -20,7 +20,9 @@ export default function FigmaCheckout() {
   })
 
   const [isSubmitted, setIsSubmitted] = useState(false)
+  const [isSubmitting, setIsSubmitting] = useState(false)
   const [orderCode, setOrderCode] = useState('')
+  const [backendOrderId, setBackendOrderId] = useState(null)
   const [copied, setCopied] = useState(false)
   const [completedOrderItems, setCompletedOrderItems] = useState([])
   const [completedTotals, setCompletedTotals] = useState({ grandTotal: 0, toPayNow: 0, ongkir: 0 })
@@ -135,13 +137,15 @@ export default function FigmaCheckout() {
     )
   }
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault()
+    if (isSubmitting) return
     if (!form.name.trim() || !form.phone.trim() || !form.address.trim()) {
       alert('Silakan lengkapi formulir pengiriman.')
       return
     }
 
+    setIsSubmitting(true)
     const newCode = 'GCZ-' + Date.now().toString(36).toUpperCase()
     setOrderCode(newCode)
     setCompletedOrderItems([...cart])
@@ -149,9 +153,9 @@ export default function FigmaCheckout() {
     setCompletedCheckoutLabel(checkoutTypeLabel)
     setCompletedCheckoutSummary(checkoutSubtitle)
 
-    // Simpan ke riwayat pesanan akun
+    // Simpan ke riwayat pesanan akun & sinkronkan ke backend PHP/MySQL
     if (addOrder) {
-      addOrder({
+      const savedOrder = await addOrder({
         code: newCode,
         items: [...cart],
         grandTotal,
@@ -163,7 +167,9 @@ export default function FigmaCheckout() {
         recipientName: form.name,
         phone: form.phone,
         address: form.address + (form.city ? ', ' + form.city : ''),
+        notes: form.notes,
       })
+      setBackendOrderId(savedOrder?.backendOrderId ?? null)
     }
 
     // Kurangi slot kartu yang dibeli secara otomatis
@@ -172,6 +178,7 @@ export default function FigmaCheckout() {
     // Bersihkan keranjang belanja
     clear()
 
+    setIsSubmitting(false)
     // Beralih ke Tampilan Orderan Berhasil (Konfirmasi ke LINE Admin dilakukan di tampilan ini)
     setIsSubmitted(true)
   }
