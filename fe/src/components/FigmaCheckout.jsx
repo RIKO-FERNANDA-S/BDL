@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useApp } from '../context/AppContext'
 import { FIGMA_CATALOG_CARDS } from '../data/figmaCatalog'
+import ThemeToggle from './ThemeToggle'
 import './FigmaAuth.css'
 
 const LINE_ADMIN_URL = 'https://line.me/ti/p/DXxrMczHYq'
@@ -237,6 +238,7 @@ export default function FigmaCheckout() {
               <span className="logo-closerz">Closerz</span>
             </Link>
           </div>
+          <ThemeToggle variant="auth" />
         </header>
         <div className="figma-cart-body" style={{ textAlign: 'center', paddingTop: 80 }}>
           <p className="figma-cart-empty-text">Keranjang Anda masih kosong.</p>
@@ -270,6 +272,7 @@ export default function FigmaCheckout() {
             <span className="logo-closerz">Closerz</span>
           </Link>
         </div>
+        <ThemeToggle variant="auth" />
       </header>
 
       {/* Main Container */}

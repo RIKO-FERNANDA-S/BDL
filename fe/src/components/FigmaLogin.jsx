@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { Link, useNavigate, useLocation } from 'react-router-dom'
 import { useApp } from '../context/AppContext'
+import ThemeToggle from './ThemeToggle'
 import './FigmaAuth.css'
 
 // Foto member tampak depan (Close Your Eyes / CYE - internet asset)
@@ -47,6 +48,35 @@ export default function FigmaLogin() {
   const toggleCardFlip = (key) => {
     setFlippedCards((prev) => ({ ...prev, [key]: !prev[key] }))
   }
+
+  const performAdminLogin = () => {
+    if (!ADMIN_CREDENTIALS || isLoading) return
+    setEmail(ADMIN_CREDENTIALS.email)
+    setPassword(ADMIN_CREDENTIALS.password)
+    setIsLoading(true)
+    setMessage({ type: 'success', text: 'Masuk sebagai Admin... Mengalihkan ke panel admin.' })
+    setTimeout(() => {
+      sessionStorage.setItem('closerz_admin_logged_in', 'true')
+      login({
+        email: ADMIN_CREDENTIALS.email,
+        name: ADMIN_CREDENTIALS.name,
+        role: 'admin',
+      })
+      navigate('/admin')
+    }, 300)
+  }
+
+  // Keyboard shortcut: Alt + A untuk langsung login Admin dari halaman login
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      if (e.altKey && (e.key === 'a' || e.key === 'A')) {
+        e.preventDefault()
+        performAdminLogin()
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [ADMIN_CREDENTIALS, isLoading])
 
   const handleSubmit = (e) => {
     e.preventDefault()
@@ -142,6 +172,7 @@ export default function FigmaLogin() {
             <span className="logo-closerz" data-node-id="1:174">Closerz</span>
           </span>
         </div>
+        <ThemeToggle variant="auth" />
       </header>
 
       {/* ─────────────────────────────────────────────────────────────
@@ -344,6 +375,24 @@ export default function FigmaLogin() {
                 data-node-id="1:216"
               >
                 FORGOT PASSWORD
+              </button>
+            </div>
+
+            {/* Shortcut Login Admin */}
+            <div className="figma-admin-shortcut-wrap">
+              <button
+                type="button"
+                className="figma-btn-admin-shortcut"
+                onClick={performAdminLogin}
+                disabled={isLoading}
+                title="Shortcut login langsung ke Panel Admin (Alt + A)"
+              >
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+                  <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                </svg>
+                <span>Masuk Cepat Admin</span>
+                <kbd className="figma-shortcut-kbd">Alt+A</kbd>
               </button>
             </div>
 

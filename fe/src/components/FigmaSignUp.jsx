@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useApp } from '../context/AppContext'
+import ThemeToggle from './ThemeToggle'
 import './FigmaAuth.css'
 
 // Foto member tampak depan (Close Your Eyes / CYE - internet asset)
@@ -99,6 +100,7 @@ export default function FigmaSignUp() {
             <span className="logo-closerz" data-node-id="1:226">Closerz</span>
           </Link>
         </div>
+        <ThemeToggle variant="auth" />
       </header>
 
       {/* ─────────────────────────────────────────────────────────────

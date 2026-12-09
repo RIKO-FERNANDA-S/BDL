@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useApp } from '../context/AppContext'
 import FigmaCardFan from './FigmaCardFan'
+import ThemeToggle from './ThemeToggle'
 import './FigmaLandingPage.css'
 
 // Local Assets downloaded from Figma
@@ -228,6 +229,8 @@ export default function FigmaLandingPage() {
               <span className="figma-badge-dot" data-node-id="1:47" />
               <span data-node-id="1:48">Batch 04</span>
             </div>
+
+            <ThemeToggle variant="landing" />
 
             <button
               type="button"
@@ -589,10 +592,10 @@ export default function FigmaLandingPage() {
           ───────────────────────────────────────────────────────────── */}
       <section className="figma-cara-order" id="figma-cara-order" data-node-id="1:120">
         <div className="figma-section-inner">
-          <h2 className="figma-section-title" style={{ color: '#ffffff' }} data-node-id="1:121">
+          <h2 className="figma-section-title" data-node-id="1:121">
             Cara order
           </h2>
-          <p className="figma-section-subtitle" style={{ color: '#d9dce6' }} data-node-id="1:122">
+          <p className="figma-section-subtitle" data-node-id="1:122">
             Empat langkah dari memilih kartu sampai paket tiba.
           </p>
 
@@ -641,10 +644,10 @@ export default function FigmaLandingPage() {
           ───────────────────────────────────────────────────────────── */}
       <section className="figma-faq" id="figma-faq" data-node-id="1:144">
         <div className="figma-section-inner">
-          <h2 className="figma-section-title" style={{ color: '#ffffff' }} data-node-id="1:145">
+          <h2 className="figma-section-title" data-node-id="1:145">
             FAQ
           </h2>
-          <p className="figma-section-subtitle" style={{ color: '#d9dce6' }} data-node-id="1:146">
+          <p className="figma-section-subtitle" data-node-id="1:146">
             Pertanyaan yang paling sering masuk.
           </p>
 
@@ -687,9 +690,18 @@ export default function FigmaLandingPage() {
               Platform Group Order photocard K-Pop resmi, terpercaya, dan amanah.
             </p>
           </div>
-          <p className="figma-footer-copy" data-node-id="1:167">
-            © 2026 GO Closerz · All Rights Reserved.
-          </p>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="figma-footer-admin-btn"
+              onClick={() => navigate(isAdminUser ? '/admin' : '/login-figma')}
+            >
+              {isAdminUser ? 'Panel Admin' : 'Login Admin'}
+            </button>
+            <p className="figma-footer-copy" data-node-id="1:167">
+              © 2026 GO Closerz · All Rights Reserved.
+            </p>
+          </div>
         </div>
       </footer>
     </div>

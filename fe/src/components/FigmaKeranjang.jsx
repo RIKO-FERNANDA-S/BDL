@@ -2,6 +2,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { useApp } from '../context/AppContext'
 import { FIGMA_CATALOG_CARDS } from '../data/figmaCatalog'
 import FigmaCardFan from './FigmaCardFan'
+import ThemeToggle from './ThemeToggle'
 import './FigmaAuth.css'
 
 export default function FigmaKeranjang() {
@@ -69,6 +70,7 @@ export default function FigmaKeranjang() {
             <span className="logo-closerz" data-node-id="1:302">Closerz</span>
           </Link>
         </div>
+        <ThemeToggle variant="auth" />
       </header>
 
       {/* ─────────────────────────────────────────────────────────────

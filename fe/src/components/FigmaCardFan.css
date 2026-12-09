@@ -396,3 +396,12 @@
     font-size: 11px;
   }
 }
+
+[data-theme='light'] .figma-fan-hint-text {
+  color: #2b1e79;
+}
+
+[data-theme='light'] .figma-fan-hint-text::before,
+[data-theme='light'] .figma-fan-hint-text::after {
+  color: #6a4fd6;
+}

@@ -14,7 +14,7 @@
   font-family: 'Figtree', sans-serif;
   color: #f4eef8;
   background-color: #050407;
-  overflow-x: hidden;
+  overflow-x: clip;
   position: relative;
   width: 100%;
 }
@@ -1551,4 +1551,396 @@
   .figma-card {
     transition: none !important;
   }
+}
+
+/* Section title & subtitle defaults for Cara Order and FAQ (replacing inline styles) */
+.figma-cara-order .figma-section-title,
+.figma-faq .figma-section-title {
+  color: #ffffff;
+}
+
+.figma-cara-order .figma-section-subtitle,
+.figma-faq .figma-section-subtitle {
+  color: #d9dce6;
+}
+
+/* ─────────────────────────────────────────────────────────────
+   LIGHT MODE ([data-theme='light']) FOR LANDING PAGE
+   ───────────────────────────────────────────────────────────── */
+[data-theme='light'] .figma-landing {
+  background-color: #f4f6fb;
+  color: #120e24;
+}
+
+[data-theme='light'] .figma-ticker {
+  background-color: #2b1e79;
+  border-bottom-color: #3d2e99;
+}
+
+[data-theme='light'] .figma-nav {
+  background-color: #ffffff;
+  border-bottom-color: #d7deee;
+}
+
+[data-theme='light'] .figma-nav.is-scrolled {
+  background-color: rgba(255, 255, 255, 0.94);
+  box-shadow: 0 8px 24px rgba(18, 14, 36, 0.08);
+}
+
+[data-theme='light'] .figma-logo-g,
+[data-theme='light'] .figma-logo-closerz {
+  color: #2b1e79;
+}
+
+[data-theme='light'] .figma-logo-star {
+  color: #6a4fd6;
+}
+
+[data-theme='light'] .figma-nav-link {
+  color: #2b1e79;
+}
+
+[data-theme='light'] .figma-nav-link:hover {
+  color: #6a4fd6;
+}
+
+[data-theme='light'] .figma-badge {
+  background-color: #eef1fb;
+  border-color: #cbd5e1;
+  color: #2b1e79;
+}
+
+[data-theme='light'] .figma-badge-dot {
+  background-color: #2b1e79;
+  box-shadow: none;
+}
+
+[data-theme='light'] .figma-cart-btn {
+  background-color: #ffffff;
+  border-color: #2b1e79;
+  color: #2b1e79;
+}
+
+[data-theme='light'] .figma-cart-btn:hover {
+  background-color: #eef1fb;
+  border-color: #2b1e79;
+  color: #120e24;
+}
+
+[data-theme='light'] .figma-cart-count {
+  color: #6a4fd6;
+}
+
+[data-theme='light'] .figma-profile-avatar {
+  background-color: #2b1e79;
+  border-color: #2b1e79;
+}
+
+[data-theme='light'] .figma-profile-label {
+  color: #2b1e79 !important;
+}
+
+[data-theme='light'] .figma-profile-dropdown {
+  background: #ffffff;
+  background-image: none;
+  border-color: #cbd5e1;
+  box-shadow: 0 18px 40px rgba(18, 14, 36, 0.14);
+}
+
+[data-theme='light'] .profile-dropdown-header,
+[data-theme='light'] .profile-dropdown-footer {
+  background-color: #f8f9fc;
+  border-color: #e2e8f0;
+}
+
+[data-theme='light'] .profile-user-name,
+[data-theme='light'] .section-title,
+[data-theme='light'] .empty-title,
+[data-theme='light'] .order-pay-amount {
+  color: #120e24;
+}
+
+[data-theme='light'] .profile-user-email,
+[data-theme='light'] .empty-desc,
+[data-theme='light'] .order-card-date,
+[data-theme='light'] .order-pay-mode {
+  color: #475569;
+}
+
+[data-theme='light'] .profile-badge-user,
+[data-theme='light'] .section-count {
+  background-color: #eef1fb;
+  border-color: #cbd5e1;
+  color: #2b1e79;
+}
+
+[data-theme='light'] .profile-order-card {
+  background-color: #f8f9fc;
+  border-color: #d7deee;
+}
+
+[data-theme='light'] .order-code {
+  color: #2b1e79;
+}
+
+[data-theme='light'] .order-item-line .item-title {
+  color: #120e24;
+}
+
+[data-theme='light'] .order-item-line .item-qty {
+  color: #475569;
+}
+
+[data-theme='light'] .profile-dropdown-logout-btn {
+  background-color: #fef2f2;
+  border-color: #fecaca;
+  color: #b91c1c;
+}
+
+[data-theme='light'] .profile-dropdown-logout-btn:hover {
+  background-color: #fee2e2;
+  color: #991b1b;
+}
+
+[data-theme='light'] .figma-hero {
+  background: #eef3fb;
+}
+
+[data-theme='light'] .figma-hero-bg-overlay {
+  opacity: 0.08;
+}
+
+[data-theme='light'] .figma-hero-title-top {
+  color: #2b1e79;
+  text-shadow: none;
+}
+
+[data-theme='light'] .figma-hero-title-bottom {
+  color: #6a4fd6;
+  background: none;
+  -webkit-background-clip: border-box;
+  -webkit-text-fill-color: #6a4fd6;
+  -webkit-text-stroke: 0;
+  filter: none;
+}
+
+[data-theme='light'] .figma-hero-desc {
+  color: #3f3a56;
+}
+
+[data-theme='light'] .figma-cd-box {
+  background: #ffffff;
+  border-color: #cbd5e1;
+  box-shadow: 0 6px 20px rgba(43, 30, 121, 0.08);
+}
+
+[data-theme='light'] .figma-cd-label {
+  color: #475569;
+}
+
+[data-theme='light'] .figma-btn-primary {
+  background-color: #2b1e79;
+  color: #ffffff;
+  box-shadow: 0 6px 20px rgba(43, 30, 121, 0.22);
+}
+
+[data-theme='light'] .figma-btn-primary:hover {
+  background-color: #3a2a99;
+  box-shadow: 0 8px 24px rgba(43, 30, 121, 0.3);
+}
+
+[data-theme='light'] .figma-katalog {
+  background: #f8f9fc;
+}
+
+[data-theme='light'] .figma-section-title,
+[data-theme='light'] .figma-cara-order .figma-section-title,
+[data-theme='light'] .figma-faq .figma-section-title {
+  color: #2b1e79;
+  text-shadow: none;
+}
+
+[data-theme='light'] .figma-section-subtitle,
+[data-theme='light'] .figma-cara-order .figma-section-subtitle,
+[data-theme='light'] .figma-faq .figma-section-subtitle {
+  color: #475569;
+}
+
+[data-theme='light'] .figma-chip {
+  background: #ffffff;
+  border-color: #cbd5e1;
+  color: #2b1e79;
+}
+
+[data-theme='light'] .figma-chip:hover {
+  background: #eef1fb;
+}
+
+[data-theme='light'] .figma-chip.is-active {
+  background: #2b1e79;
+  border-color: #2b1e79;
+  color: #ffffff;
+}
+
+[data-theme='light'] .figma-card {
+  background: #ffffff;
+  border-color: #d7deee;
+  backdrop-filter: none;
+  box-shadow: 0 4px 16px rgba(18, 14, 36, 0.05);
+}
+
+[data-theme='light'] .figma-card:hover {
+  border-color: #2b1e79;
+  box-shadow: 0 12px 28px rgba(43, 30, 121, 0.12);
+}
+
+[data-theme='light'] .figma-card-title,
+[data-theme='light'] .figma-card-price,
+[data-theme='light'] .figma-qty-val {
+  color: #120e24;
+}
+
+[data-theme='light'] .figma-card-version {
+  color: #475569;
+}
+
+[data-theme='light'] .figma-card-slot {
+  color: #be185d;
+}
+
+[data-theme='light'] .figma-card-slot.is-po {
+  color: #1d4ed8;
+  background: #eff6ff;
+  border-color: #bfdbfe;
+}
+
+[data-theme='light'] .figma-card-slot.is-empty {
+  color: #64748b;
+}
+
+[data-theme='light'] .figma-card-price-label {
+  color: #2b1e79;
+}
+
+[data-theme='light'] .figma-qty-control {
+  border-color: #cbd5e1;
+}
+
+[data-theme='light'] .figma-qty-btn {
+  color: #3f3a56;
+}
+
+[data-theme='light'] .figma-qty-btn:hover:not(:disabled) {
+  color: #2b1e79;
+}
+
+[data-theme='light'] .figma-card-add-btn {
+  background-color: #2b1e79;
+  color: #ffffff;
+}
+
+[data-theme='light'] .figma-card-add-btn:hover:not(:disabled) {
+  background-color: #3a2a99;
+  box-shadow: 0 6px 18px rgba(43, 30, 121, 0.25);
+}
+
+[data-theme='light'] .figma-card-add-btn.is-empty,
+[data-theme='light'] .figma-card-add-btn:disabled {
+  background-color: #e2e8f0;
+  color: #64748b;
+}
+
+[data-theme='light'] .figma-cara-order {
+  background: #eef3fb;
+}
+
+[data-theme='light'] .figma-step-card {
+  background: #ffffff;
+  border-color: #d7deee;
+}
+
+[data-theme='light'] .figma-step-card:hover {
+  border-color: #2b1e79;
+}
+
+[data-theme='light'] .figma-step-num {
+  background-color: #2b1e79;
+  color: #ffffff;
+  box-shadow: none;
+}
+
+[data-theme='light'] .figma-step-title {
+  color: #120e24;
+}
+
+[data-theme='light'] .figma-step-desc {
+  color: #475569;
+}
+
+[data-theme='light'] .figma-faq {
+  background: #f4f6fb;
+}
+
+[data-theme='light'] .figma-faq-item {
+  background: #ffffff;
+  border-color: #d7deee;
+}
+
+[data-theme='light'] .figma-faq-item:hover {
+  background-color: #ffffff;
+  border-color: #2b1e79;
+}
+
+[data-theme='light'] .figma-faq-question {
+  color: #120e24;
+}
+
+[data-theme='light'] .figma-faq-chevron {
+  color: #2b1e79;
+}
+
+[data-theme='light'] .figma-faq-answer {
+  color: #475569;
+  border-top-color: #e2e8f0;
+}
+
+[data-theme='light'] .figma-footer {
+  background-color: #eef1fb;
+  border-top-color: #d7deee;
+}
+
+[data-theme='light'] .figma-footer-desc,
+[data-theme='light'] .figma-footer-copy {
+  color: #475569;
+}
+
+.figma-footer-admin-btn {
+  min-height: 38px;
+  padding: 0 14px;
+  border-radius: 8px;
+  border: 1px solid rgba(199, 221, 233, 0.55);
+  background-color: rgba(255, 255, 255, 0.08);
+  color: #f4eef8;
+  font-family: 'Figtree', sans-serif;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.figma-footer-admin-btn:hover {
+  background-color: rgba(255, 255, 255, 0.16);
+  border-color: #7dc8ff;
+}
+
+[data-theme='light'] .figma-footer-admin-btn {
+  background-color: #ffffff;
+  border-color: #cbd5e1;
+  color: #2b1e79;
+}
+
+[data-theme='light'] .figma-footer-admin-btn:hover {
+  background-color: #2b1e79;
+  border-color: #2b1e79;
+  color: #ffffff;
 }

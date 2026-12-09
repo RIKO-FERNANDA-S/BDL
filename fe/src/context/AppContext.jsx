@@ -29,6 +29,7 @@ const SLOTS_STORAGE_KEY = 'closerz_card_slots'
 const GROUPS_STORAGE_KEY = 'closerz_admin_groups'
 const CARDS_STORAGE_KEY = 'closerz_admin_cards'
 const ORDERS_STORAGE_KEY = 'closerz_user_orders'
+const THEME_STORAGE_KEY = 'closerz_theme'
 
 export const ADMIN_CREDENTIALS = {
   email: 'admin@closerz.com',
@@ -172,6 +173,27 @@ export function AppProvider({ children }) {
   const [orders, setOrders] = useState(getInitialOrders)
   const [toast, setToast] = useState(null)
   const [slots, setSlots] = useState(() => getInitialSlots(catalogCards))
+
+  // Theme State ('dark' | 'light')
+  const [theme, setTheme] = useState(() => {
+    try {
+      const saved = localStorage.getItem(THEME_STORAGE_KEY)
+      return saved === 'light' || saved === 'dark' ? saved : 'dark'
+    } catch {
+      return 'dark'
+    }
+  })
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme)
+    try {
+      localStorage.setItem(THEME_STORAGE_KEY, theme)
+    } catch { }
+  }, [theme])
+
+  const toggleTheme = () => {
+    setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))
+  }
 
   // Backend API State (Node Express + Supabase PostgreSQL)
   const [apiStatus, setApiStatus] = useState('checking') // 'checking' | 'connected' | 'offline'
@@ -740,6 +762,9 @@ export function AppProvider({ children }) {
         register,
         isEmailRegistered,
         registeredUsers,
+        theme,
+        setTheme,
+        toggleTheme,
         cart,
         items: cart,
         count,
