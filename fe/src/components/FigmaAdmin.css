@@ -2925,3 +2925,238 @@
   border-color: #2b1e79;
   color: #ffffff;
 }
+
+/* ── COUNTDOWN BATCH CONTROLS (DARK & LIGHT) ── */
+.admin-countdown-mini-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background-color: #160f1c;
+  border: 1px solid #2d2036;
+  font-size: 12.5px;
+  color: #c7dde9;
+  margin-bottom: 12px;
+}
+
+.admin-countdown-mini-info strong {
+  color: #7dc8ff;
+}
+
+.admin-countdown-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 14px 16px;
+  margin-bottom: 16px;
+  border-radius: 10px;
+  background-color: #110b17;
+  border: 1px solid #3d2e80;
+}
+
+.admin-countdown-banner-info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.admin-countdown-banner-eyebrow {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #7dc8ff;
+}
+
+.admin-countdown-banner-title {
+  font-family: 'Unbounded', sans-serif;
+  font-size: 15px;
+  color: #f4eef8;
+}
+
+.admin-countdown-banner-meta {
+  font-size: 13px;
+  color: #c7dde9;
+}
+
+.admin-db-batch-toolbar {
+  grid-template-columns: 1fr;
+}
+
+.admin-db-batch-create-box {
+  align-items: flex-end;
+}
+
+.admin-db-field-inline {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1 1 200px;
+}
+
+.admin-db-inline-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: #9ca6bd;
+}
+
+.admin-db-datetime {
+  min-width: 195px;
+  color-scheme: dark;
+}
+
+.admin-db-checkbox-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid #3e2d4d;
+  background-color: #160f1c;
+  color: #d9dce6;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  user-select: none;
+}
+
+.admin-db-checkbox-label input[type='checkbox'] {
+  width: 16px;
+  height: 16px;
+  accent-color: #6a4fd6;
+}
+
+.admin-db-batch-row {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+}
+
+.admin-db-batch-row.is-countdown-active {
+  border-color: #6a4fd6;
+  background-color: #151024;
+}
+
+.admin-db-batch-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.admin-db-batch-controls {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.admin-batch-active-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background-color: #1d2a49;
+  border: 1px solid #4d79c7;
+  color: #c7dde9;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.admin-batch-activate-btn {
+  min-height: 32px;
+  padding: 0 12px;
+  border-radius: 8px;
+  border: 1px solid #3e2d4d;
+  background-color: #160f1c;
+  color: #d9dce6;
+  font-family: 'Figtree', sans-serif;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.admin-batch-activate-btn:hover:not(:disabled) {
+  background-color: #2b1e79;
+  border-color: #6a4fd6;
+  color: #ffffff;
+}
+
+[data-theme='light'] .admin-countdown-mini-info {
+  background-color: #ffffff;
+  border-color: #d7deee;
+  color: #475569;
+}
+
+[data-theme='light'] .admin-countdown-mini-info strong {
+  color: #2b1e79;
+}
+
+[data-theme='light'] .admin-countdown-banner {
+  background-color: #f8f9fc;
+  border-color: #cbd5e1;
+}
+
+[data-theme='light'] .admin-countdown-banner-eyebrow {
+  color: #2b1e79;
+}
+
+[data-theme='light'] .admin-countdown-banner-title {
+  color: #120e24;
+}
+
+[data-theme='light'] .admin-countdown-banner-meta {
+  color: #475569;
+}
+
+[data-theme='light'] .admin-db-inline-label {
+  color: #475569;
+}
+
+[data-theme='light'] .admin-db-datetime {
+  color-scheme: light;
+}
+
+[data-theme='light'] .admin-db-checkbox-label {
+  background-color: #f8f9fc;
+  border-color: #cbd5e1;
+  color: #120e24;
+}
+
+[data-theme='light'] .admin-db-batch-row.is-countdown-active {
+  background-color: #eef1fb;
+  border-color: #2b1e79;
+}
+
+[data-theme='light'] .admin-batch-active-pill {
+  background-color: #2b1e79;
+  border-color: #2b1e79;
+  color: #ffffff;
+}
+
+[data-theme='light'] .admin-batch-activate-btn {
+  background-color: #ffffff;
+  border-color: #cbd5e1;
+  color: #2b1e79;
+}
+
+[data-theme='light'] .admin-batch-activate-btn:hover:not(:disabled) {
+  background-color: #2b1e79;
+  border-color: #2b1e79;
+  color: #ffffff;
+}
+
+@media (max-width: 720px) {
+  .admin-db-batch-controls > *,
+  .admin-db-batch-create-box > * {
+    flex: 1 1 100%;
+    width: 100%;
+  }
+}

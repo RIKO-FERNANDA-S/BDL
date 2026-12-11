@@ -50,11 +50,11 @@ async function run() {
     `)
 
     await client.query(`
-      INSERT INTO batch (no_batch, tanggal_batch, deadline_po, resi, region_id, status_id) VALUES
-      ('Batch 01', '2026-10-10', '2026-10-20 23:59:59+07', 'KR-88210491', 1, 6),
-      ('Batch 02', '2026-11-01', '2026-11-10 23:59:59+07', 'CH-55019283', 2, 5),
-      ('Batch 03', '2026-11-18', '2026-11-28 23:59:59+07', 'JP-77391022', 3, 4),
-      ('Batch 04', '2026-12-01', '2026-12-20 23:59:59+07', NULL, 1, 1)
+      INSERT INTO batch (no_batch, tanggal_batch, deadline_po, resi, is_active, region_id, status_id) VALUES
+      ('Batch 01', '2026-10-10', '2026-10-20 23:59:59+07', 'KR-88210491', FALSE, 1, 6),
+      ('Batch 02', '2026-11-01', '2026-11-10 23:59:59+07', 'CH-55019283', FALSE, 2, 5),
+      ('Batch 03', '2026-11-18', '2026-11-28 23:59:59+07', 'JP-77391022', FALSE, 3, 4),
+      ('Batch 04', '2026-12-01', '2026-12-20 23:59:59+07', NULL, TRUE, 1, 1)
     `)
 
     await client.query(`

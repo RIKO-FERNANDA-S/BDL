@@ -9,8 +9,42 @@ import './FigmaLandingPage.css'
 import heroBgImg from '../assets/figma/hero-bg.png'
 import userAvatarImg from '../assets/figma/user-avatar.png'
 
-// PO Deadline
-const PO_TARGET_DATE = new Date('2026-11-28T23:59:59+07:00')
+function formatBatchLabel(noBatch) {
+  const raw = String(noBatch || '').trim()
+  if (!raw) return 'Batch 04'
+  return /^batch\b/i.test(raw) ? raw : `Batch ${raw}`
+}
+
+function getDeadlineTimestamp(deadlinePo) {
+  if (!deadlinePo) return null
+  const ms = new Date(deadlinePo).getTime()
+  return Number.isNaN(ms) ? null : ms
+}
+
+function calculateTimeLeft(targetMs) {
+  if (!targetMs) {
+    return { days: 0, hours: 0, minutes: 0, seconds: 0 }
+  }
+  const diff = Math.max(0, targetMs - Date.now())
+  const totalSecs = Math.floor(diff / 1000)
+  return {
+    days: Math.floor(totalSecs / (3600 * 24)),
+    hours: Math.floor((totalSecs % (3600 * 24)) / 3600),
+    minutes: Math.floor((totalSecs % 3600) / 60),
+    seconds: totalSecs % 60,
+  }
+}
+
+function formatDeadlineCaption(targetMs) {
+  if (!targetMs) return ''
+  return new Date(targetMs).toLocaleString('id-ID', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  })
+}
 
 // FAQ Items matching Figma Node 1:144
 const FIGMA_FAQ_ITEMS = [
@@ -44,10 +78,12 @@ export default function FigmaLandingPage() {
     catalogCards,
     getCardSlot,
     userOrders = [],
+    activeBatch = null,
   } = useApp()
 
-  // Sticky Navbar state
+  // Sticky Navbar & Mobile Menu state
   const [isScrolled, setIsScrolled] = useState(false)
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false)
 
   // Dropdown Menu Profil User Pribadi
   const [isProfileDropdownOpen, setIsProfileDropdownOpen] = useState(false)
@@ -64,8 +100,12 @@ export default function FigmaLandingPage() {
     return () => document.removeEventListener('mousedown', handleClickOutside)
   }, [])
 
-  // Countdown State
-  const [timeLeft, setTimeLeft] = useState(() => calculateTimeLeft())
+  const targetDeadlineMs = getDeadlineTimestamp(activeBatch?.deadline_po)
+  const activeBatchLabel = formatBatchLabel(activeBatch?.no_batch)
+  const isDeadlineExpired = Boolean(targetDeadlineMs && targetDeadlineMs <= Date.now())
+
+  // Countdown State (otomatis mengikuti deadline batch aktif dari Admin)
+  const [timeLeft, setTimeLeft] = useState(() => calculateTimeLeft(targetDeadlineMs))
 
   // Catalog Filter & Quantities
   const [selectedFilter, setSelectedFilter] = useState('Semua')
@@ -89,24 +129,15 @@ export default function FigmaLandingPage() {
     return () => window.removeEventListener('scroll', handleScroll)
   }, [])
 
-  // Timer interval
+  // Timer interval disinkronkan dengan batch aktif dari dashboard admin
   useEffect(() => {
+    setTimeLeft(calculateTimeLeft(targetDeadlineMs))
+    if (!targetDeadlineMs) return undefined
     const timer = setInterval(() => {
-      setTimeLeft(calculateTimeLeft())
+      setTimeLeft(calculateTimeLeft(targetDeadlineMs))
     }, 1000)
     return () => clearInterval(timer)
-  }, [])
-
-  function calculateTimeLeft() {
-    const diff = Math.max(0, PO_TARGET_DATE.getTime() - Date.now())
-    const totalSecs = Math.floor(diff / 1000)
-    return {
-      days: Math.floor(totalSecs / (3600 * 24)),
-      hours: Math.floor((totalSecs % (3600 * 24)) / 3600),
-      minutes: Math.floor((totalSecs % 3600) / 60),
-      seconds: totalSecs % 60,
-    }
-  }
+  }, [targetDeadlineMs])
 
   const handleQtyChange = (cardId, delta, maxAvailable) => {
     setCardQtys((prev) => {
@@ -135,6 +166,7 @@ export default function FigmaLandingPage() {
   }
 
   const scrollToSection = (id) => {
+    setIsMobileMenuOpen(false)
     const el = document.getElementById(id)
     if (el) {
       el.scrollIntoView({ behavior: 'smooth' })
@@ -227,7 +259,7 @@ export default function FigmaLandingPage() {
           <div className="figma-nav-actions">
             <div className="figma-badge" data-node-id="1:46">
               <span className="figma-badge-dot" data-node-id="1:47" />
-              <span data-node-id="1:48">Batch 04</span>
+              <span data-node-id="1:48">{activeBatchLabel}</span>
             </div>
 
             <ThemeToggle variant="landing" />
@@ -239,7 +271,12 @@ export default function FigmaLandingPage() {
               aria-label={`Buka Keranjang (${count || 0} item)`}
               data-node-id="1:40"
             >
-              <span data-node-id="1:41">Keranjang</span>
+              <svg className="figma-cart-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <circle cx="9" cy="21" r="1" />
+                <circle cx="20" cy="21" r="1" />
+                <path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6" />
+              </svg>
+              <span className="figma-cart-label" data-node-id="1:41">Keranjang</span>
               <span className="figma-cart-count" data-node-id="1:42">{count || 0}</span>
             </button>
 
@@ -372,8 +409,71 @@ export default function FigmaLandingPage() {
                 </div>
               )}
             </div>
+
+            {/* Mobile Hamburger Button */}
+            <button
+              type="button"
+              className="figma-mobile-menu-btn"
+              onClick={() => setIsMobileMenuOpen((prev) => !prev)}
+              aria-expanded={isMobileMenuOpen}
+              aria-label={isMobileMenuOpen ? 'Tutup menu navigasi' : 'Buka menu navigasi'}
+            >
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                {isMobileMenuOpen ? (
+                  <>
+                    <path d="M18 6 6 18" />
+                    <path d="m6 6 12 12" />
+                  </>
+                ) : (
+                  <>
+                    <line x1="4" y1="6" x2="20" y2="6" />
+                    <line x1="4" y1="12" x2="20" y2="12" />
+                    <line x1="4" y1="18" x2="20" y2="18" />
+                  </>
+                )}
+              </svg>
+            </button>
           </div>
         </div>
+
+        {/* Mobile Navigation Drawer */}
+        {isMobileMenuOpen && (
+          <nav className="figma-mobile-drawer" aria-label="Menu Mobile">
+            <div className="figma-mobile-batch-chip">
+              <span className="figma-badge-dot" aria-hidden="true" />
+              <span>
+                {activeBatchLabel}
+                {activeBatch?.kode_region ? ` (${activeBatch.kode_region})` : ''}
+                {targetDeadlineMs
+                  ? isDeadlineExpired
+                    ? ' · PO Ditutup'
+                    : ` · Tutup ${formatDeadlineCaption(targetDeadlineMs)}`
+                  : ''}
+              </span>
+            </div>
+            <div className="figma-mobile-drawer-links">
+              <button type="button" className="figma-mobile-nav-link" onClick={() => scrollToSection('figma-katalog')}>
+                Katalog PO
+              </button>
+              <button type="button" className="figma-mobile-nav-link" onClick={() => scrollToSection('figma-cara-order')}>
+                Cara Order
+              </button>
+              <button type="button" className="figma-mobile-nav-link" onClick={() => scrollToSection('figma-faq')}>
+                FAQ
+              </button>
+              <button
+                type="button"
+                className="figma-mobile-nav-link"
+                onClick={() => {
+                  setIsMobileMenuOpen(false)
+                  navigate(isAdminUser ? '/admin' : '/login-figma')
+                }}
+              >
+                {isAdminUser ? 'Panel Admin' : 'Login / Akun'}
+              </button>
+            </div>
+          </nav>
+        )}
       </header>
 
       {/* ─────────────────────────────────────────────────────────────
@@ -394,11 +494,26 @@ export default function FigmaLandingPage() {
             </div>
 
             <p className="figma-hero-desc" data-node-id="1:54">
-              INI DIISI APA YHHH
+              Bringing you closerz to your bias! Your trusted K-Pop Group Order for 100% official photocards.
             </p>
 
+            {/* Active Batch & Countdown Info */}
+            <div className="figma-hero-batch-pill">
+              <span className="figma-badge-dot" aria-hidden="true" />
+              <span>
+                <strong>{activeBatchLabel}</strong>
+                {activeBatch?.kode_region ? ` (${activeBatch.kode_region})` : ''}
+                {' · '}
+                {!targetDeadlineMs
+                  ? 'Jadwal tutup PO belum diatur'
+                  : isDeadlineExpired
+                  ? 'Waktu PO telah berakhir'
+                  : `Tutup PO ${formatDeadlineCaption(targetDeadlineMs)}`}
+              </span>
+            </div>
+
             {/* Countdown Box (Node 1:55) */}
-            <div className="figma-countdown" role="timer" aria-label="Sisa Waktu PO" data-node-id="1:55">
+            <div className="figma-countdown" role="timer" aria-label={`Sisa Waktu PO ${activeBatchLabel}`} data-node-id="1:55">
               <div className="figma-cd-box" data-node-id="1:56">
                 <span className="figma-cd-num" data-node-id="1:57">{String(timeLeft.days).padStart(2, '0')}</span>
                 <span className="figma-cd-label" data-node-id="1:58">hari</span>
@@ -439,7 +554,7 @@ export default function FigmaLandingPage() {
           </div>
 
           {/* Right Card Fan (Node 1:72) - Halftone Dot Matrix & 3D Interactive FlipCards */}
-          <div data-node-id="1:72">
+          <div className="figma-hero-fan-col" data-node-id="1:72">
             <FigmaCardFan />
           </div>
         </div>

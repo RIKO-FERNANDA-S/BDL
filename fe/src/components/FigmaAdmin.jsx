@@ -28,7 +28,7 @@ const ACTIVITY_META = {
   'db-batches': {
     eyebrow: 'Database Supabase',
     title: 'Kelola Batch PO (CRUD)',
-    desc: 'Atur batch pre-order, region asal, status pengiriman, dan nomor resi secara langsung.',
+    desc: 'Atur batch pre-order, region asal, status pengiriman, nomor resi, dan tanggal hitung mundur landing page.',
   },
   'db-buyers': {
     eyebrow: 'Database Supabase',
@@ -107,6 +107,39 @@ function SidebarIcon({ id }) {
   }
 }
 
+function formatBatchLabel(noBatch) {
+  const raw = String(noBatch || '').trim()
+  if (!raw) return 'Batch'
+  return /^batch\b/i.test(raw) ? raw : `Batch ${raw}`
+}
+
+function toDateTimeLocalValue(isoVal) {
+  if (!isoVal) return ''
+  const d = new Date(isoVal)
+  if (Number.isNaN(d.getTime())) return ''
+  const pad = (n) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
+
+function fromDateTimeLocalValue(localStr) {
+  if (!localStr || !String(localStr).trim()) return null
+  const d = new Date(localStr)
+  return Number.isNaN(d.getTime()) ? null : d.toISOString()
+}
+
+function formatDeadlineDisplay(isoVal) {
+  if (!isoVal) return 'Belum diatur'
+  const d = new Date(isoVal)
+  if (Number.isNaN(d.getTime())) return 'Tidak valid'
+  return d.toLocaleString('id-ID', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  })
+}
+
 export default function FigmaAdmin() {
   const navigate = useNavigate()
   const {
@@ -128,6 +161,7 @@ export default function FigmaAdmin() {
     apiError,
     dbInfo,
     batches = [],
+    activeBatch = null,
     backendProducts = [],
     backendOrders = [],
     backendBuyers = [],
@@ -174,6 +208,8 @@ export default function FigmaAdmin() {
   const [newBatchRegion, setNewBatchRegion] = useState(1)
   const [newBatchStatus, setNewBatchStatus] = useState(1)
   const [newBatchResi, setNewBatchResi] = useState('')
+  const [newBatchDeadline, setNewBatchDeadline] = useState('')
+  const [newBatchIsActive, setNewBatchIsActive] = useState(false)
   const [batchDrafts, setBatchDrafts] = useState({})
 
   // Buyer CRUD state
@@ -300,10 +336,14 @@ export default function FigmaAdmin() {
         region_id: Number(newBatchRegion) || regions[0]?.region_id || 1,
         status_id: Number(newBatchStatus) || batchStatuses[0]?.status_id || 1,
         resi: newBatchResi.trim() || null,
+        deadline_po: fromDateTimeLocalValue(newBatchDeadline),
+        is_active: newBatchIsActive,
       })
       showDbFeedback('success', `Batch "${newBatchNo.trim()}" berhasil dibuat.`)
       setNewBatchNo('')
       setNewBatchResi('')
+      setNewBatchDeadline('')
+      setNewBatchIsActive(false)
     } catch (err) {
       showDbFeedback('error', err?.message || 'Gagal membuat batch')
     } finally {
@@ -315,12 +355,53 @@ export default function FigmaAdmin() {
     const draft = batchDrafts[batch.batch_id] || {}
     const statusId = draft.status_id ?? batch.status_id
     const resi = draft.resi !== undefined ? draft.resi : (batch.resi || '')
+    const deadlinePo =
+      draft.deadline_po !== undefined
+        ? fromDateTimeLocalValue(draft.deadline_po)
+        : batch.deadline_po || null
     setBusyKey(`batch-save-${batch.batch_id}`)
     try {
-      await updateBatchInfo(batch.batch_id, statusId, resi)
-      showDbFeedback('success', `Batch #${batch.batch_id} berhasil diperbarui.`)
+      await updateBatchInfo(batch.batch_id, statusId, resi, {
+        deadline_po: deadlinePo,
+      })
+      setBatchDrafts((prev) => {
+        const next = { ...prev }
+        delete next[batch.batch_id]
+        return next
+      })
+      showDbFeedback('success', `Batch #${batch.batch_id} & jadwal countdown berhasil diperbarui.`)
     } catch (err) {
       showDbFeedback('error', err?.message || 'Gagal memperbarui batch')
+    } finally {
+      setBusyKey(null)
+    }
+  }
+
+  const handleActivateBatch = async (batch) => {
+    const draft = batchDrafts[batch.batch_id] || {}
+    const statusId = draft.status_id ?? batch.status_id
+    const resi = draft.resi !== undefined ? draft.resi : (batch.resi || '')
+    const deadlinePo =
+      draft.deadline_po !== undefined
+        ? fromDateTimeLocalValue(draft.deadline_po)
+        : batch.deadline_po || null
+    setBusyKey(`batch-activate-${batch.batch_id}`)
+    try {
+      await updateBatchInfo(batch.batch_id, statusId, resi, {
+        deadline_po: deadlinePo,
+        is_active: true,
+      })
+      setBatchDrafts((prev) => {
+        const next = { ...prev }
+        delete next[batch.batch_id]
+        return next
+      })
+      showDbFeedback(
+        'success',
+        `${formatBatchLabel(batch.no_batch)} dijadikan batch aktif untuk hitung mundur landing page.`
+      )
+    } catch (err) {
+      showDbFeedback('error', err?.message || 'Gagal mengaktifkan batch')
     } finally {
       setBusyKey(null)
     }
@@ -1052,13 +1133,21 @@ export default function FigmaAdmin() {
                     </div>
                     <div className="admin-activity-card">
                       <h3>Produk & Batch PO</h3>
-                      <p>Kelola master produk dan update status pengiriman serta nomor resi batch di Supabase.</p>
+                      <p>
+                        Kelola master produk, status pengiriman, resi, serta atur batch aktif dan batas waktu hitung mundur landing page.
+                      </p>
+                      {activeBatch && (
+                        <div className="admin-countdown-mini-info">
+                          <span>Countdown aktif: <strong>{formatBatchLabel(activeBatch.no_batch)}</strong></span>
+                          <span>Tutup PO: {formatDeadlineDisplay(activeBatch.deadline_po)}</span>
+                        </div>
+                      )}
                       <div className="admin-activity-card-btns">
                         <button type="button" className="figma-admin-btn-secondary" onClick={() => selectActivity('db-products')}>
                           Kelola Produk
                         </button>
                         <button type="button" className="figma-admin-btn-secondary" onClick={() => selectActivity('db-batches')}>
-                          Kelola Batch PO
+                          Atur Batch & Countdown
                         </button>
                       </div>
                     </div>
@@ -1467,7 +1556,7 @@ export default function FigmaAdmin() {
             {/* ── AKTIVITAS 4: DATABASE PRODUK ── */}
             {activeActivity === 'db-products' && (
               <section className="figma-admin-panel">
-                <div className="admin-db-toolbar">
+                <div className="admin-db-toolbar admin-db-batch-toolbar">
                   <form onSubmit={handleCreateProduct} className="admin-db-box">
                     <input
                       type="text"
@@ -1588,12 +1677,38 @@ export default function FigmaAdmin() {
             {/* ── AKTIVITAS 5: DATABASE BATCH PO ── */}
             {activeActivity === 'db-batches' && (
               <section className="figma-admin-panel">
-                <div className="admin-db-toolbar">
-                  <form onSubmit={handleCreateBatch} className="admin-db-box">
+                <div className="admin-countdown-banner">
+                  <div className="admin-countdown-banner-info">
+                    <span className="admin-countdown-banner-eyebrow">Countdown Landing Page Aktif</span>
+                    <strong className="admin-countdown-banner-title">
+                      {activeBatch
+                        ? `${formatBatchLabel(activeBatch.no_batch)} (${activeBatch.kode_region || '-'})`
+                        : 'Belum ada batch aktif'}
+                    </strong>
+                    <span className="admin-countdown-banner-meta">
+                      Target hitung mundur:{' '}
+                      <strong>
+                        {activeBatch?.deadline_po
+                          ? formatDeadlineDisplay(activeBatch.deadline_po)
+                          : 'Belum diatur — pilih tanggal & jam tutup PO di bawah'}
+                      </strong>
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    className="figma-admin-btn-secondary"
+                    onClick={handleReturnToWebsite}
+                  >
+                    Lihat di Landing Page
+                  </button>
+                </div>
+
+                <div className="admin-db-toolbar admin-db-batch-toolbar">
+                  <form onSubmit={handleCreateBatch} className="admin-db-box admin-db-batch-create-box">
                     <input
                       type="text"
                       className="admin-db-input is-md"
-                      placeholder="No Batch"
+                      placeholder="No Batch (mis. Batch 05)"
                       aria-label="Nomor batch baru"
                       value={newBatchNo}
                       onChange={(e) => setNewBatchNo(e.target.value)}
@@ -1627,6 +1742,27 @@ export default function FigmaAdmin() {
                       value={newBatchResi}
                       onChange={(e) => setNewBatchResi(e.target.value)}
                     />
+                    <div className="admin-db-field-inline">
+                      <label htmlFor="new-batch-deadline" className="admin-db-inline-label">
+                        Tutup PO (Countdown)
+                      </label>
+                      <input
+                        id="new-batch-deadline"
+                        type="datetime-local"
+                        className="admin-db-input admin-db-datetime"
+                        aria-label="Deadline countdown batch baru"
+                        value={newBatchDeadline}
+                        onChange={(e) => setNewBatchDeadline(e.target.value)}
+                      />
+                    </div>
+                    <label className="admin-db-checkbox-label">
+                      <input
+                        type="checkbox"
+                        checked={newBatchIsActive}
+                        onChange={(e) => setNewBatchIsActive(e.target.checked)}
+                      />
+                      <span>Aktifkan countdown di Landing</span>
+                    </label>
                     <button type="submit" className="figma-admin-btn-primary" disabled={busyKey === 'batch-create'}>
                       {busyKey === 'batch-create' ? 'Menyimpan...' : '+ Tambah Batch'}
                     </button>
@@ -1671,57 +1807,101 @@ export default function FigmaAdmin() {
                       const draft = batchDrafts[b.batch_id] || {}
                       const statusVal = draft.status_id ?? b.status_id
                       const resiVal = draft.resi !== undefined ? draft.resi : (b.resi || '')
+                      const deadlineVal =
+                        draft.deadline_po !== undefined
+                          ? draft.deadline_po
+                          : toDateTimeLocalValue(b.deadline_po)
+                      const isBatchActive = Boolean(b.is_active)
                       const isSaving = busyKey === `batch-save-${b.batch_id}`
+                      const isActivating = busyKey === `batch-activate-${b.batch_id}`
                       const isDeleting = busyKey === `batch-del-${b.batch_id}`
                       return (
-                        <div key={b.batch_id} className="admin-db-row">
-                          <span className="admin-db-batch-label">
-                            #{b.batch_id} · Batch {b.no_batch} ({b.kode_region || '-'})
-                          </span>
-                          <select
-                            className="admin-db-select is-grow"
-                            aria-label={`Status batch ${b.batch_id}`}
-                            value={statusVal}
-                            onChange={(e) =>
-                              setBatchDrafts((prev) => ({
-                                ...prev,
-                                [b.batch_id]: { ...prev[b.batch_id], status_id: Number(e.target.value) },
-                              }))
-                            }
-                          >
-                            {(batchStatuses.length > 0 ? batchStatuses : [{ status_id: 1, nama_status: 'ORDERED' }]).map((st) => (
-                              <option key={st.status_id} value={st.status_id}>{st.nama_status}</option>
-                            ))}
-                          </select>
-                          <input
-                            type="text"
-                            className="admin-db-input is-grow"
-                            placeholder="Nomor Resi"
-                            aria-label={`Resi batch ${b.batch_id}`}
-                            value={resiVal}
-                            onChange={(e) =>
-                              setBatchDrafts((prev) => ({
-                                ...prev,
-                                [b.batch_id]: { ...prev[b.batch_id], resi: e.target.value },
-                              }))
-                            }
-                          />
-                          <button
-                            type="button"
-                            className="figma-admin-btn-primary"
-                            onClick={() => handleSaveBatch(b)}
-                            disabled={isSaving || isDeleting}
-                          >
-                            {isSaving ? 'Menyimpan...' : 'Simpan'}
-                          </button>
-                          <button
-                            type="button"
-                            className="admin-delete-btn"
-                            onClick={() => handleDeleteBatch(b)}
-                            disabled={isSaving || isDeleting}
-                          >
-                            {isDeleting ? 'Menghapus...' : 'Hapus'}
-                          </button>
+                        <div
+                          key={b.batch_id}
+                          className={`admin-db-row admin-db-batch-row ${isBatchActive ? 'is-countdown-active' : ''}`}
+                        >
+                          <div className="admin-db-batch-head">
+                            <span className="admin-db-batch-label">
+                              #{b.batch_id} · {formatBatchLabel(b.no_batch)} ({b.kode_region || '-'})
+                            </span>
+                            {isBatchActive ? (
+                              <span className="admin-batch-active-pill">Aktif di Landing</span>
+                            ) : (
+                              <button
+                                type="button"
+                                className="admin-batch-activate-btn"
+                                onClick={() => handleActivateBatch(b)}
+                                disabled={isSaving || isActivating || isDeleting}
+                              >
+                                {isActivating ? 'Mengaktifkan...' : 'Jadikan Countdown Aktif'}
+                              </button>
+                            )}
+                          </div>
+
+                          <div className="admin-db-batch-controls">
+                            <select
+                              className="admin-db-select is-grow"
+                              aria-label={`Status batch ${b.batch_id}`}
+                              value={statusVal}
+                              onChange={(e) =>
+                                setBatchDrafts((prev) => ({
+                                  ...prev,
+                                  [b.batch_id]: { ...prev[b.batch_id], status_id: Number(e.target.value) },
+                                }))
+                              }
+                            >
+                              {(batchStatuses.length > 0 ? batchStatuses : [{ status_id: 1, nama_status: 'ORDERED' }]).map((st) => (
+                                <option key={st.status_id} value={st.status_id}>{st.nama_status}</option>
+                              ))}
+                            </select>
+                            <input
+                              type="text"
+                              className="admin-db-input is-grow"
+                              placeholder="Nomor Resi"
+                              aria-label={`Resi batch ${b.batch_id}`}
+                              value={resiVal}
+                              onChange={(e) =>
+                                setBatchDrafts((prev) => ({
+                                  ...prev,
+                                  [b.batch_id]: { ...prev[b.batch_id], resi: e.target.value },
+                                }))
+                              }
+                            />
+                            <div className="admin-db-field-inline">
+                              <label htmlFor={`batch-deadline-${b.batch_id}`} className="admin-db-inline-label">
+                                Batas PO (Countdown)
+                              </label>
+                              <input
+                                id={`batch-deadline-${b.batch_id}`}
+                                type="datetime-local"
+                                className="admin-db-input admin-db-datetime"
+                                aria-label={`Deadline countdown batch ${b.batch_id}`}
+                                value={deadlineVal}
+                                onChange={(e) =>
+                                  setBatchDrafts((prev) => ({
+                                    ...prev,
+                                    [b.batch_id]: { ...prev[b.batch_id], deadline_po: e.target.value },
+                                  }))
+                                }
+                              />
+                            </div>
+                            <button
+                              type="button"
+                              className="figma-admin-btn-primary"
+                              onClick={() => handleSaveBatch(b)}
+                              disabled={isSaving || isActivating || isDeleting}
+                            >
+                              {isSaving ? 'Menyimpan...' : 'Simpan'}
+                            </button>
+                            <button
+                              type="button"
+                              className="admin-delete-btn"
+                              onClick={() => handleDeleteBatch(b)}
+                              disabled={isSaving || isActivating || isDeleting}
+                            >
+                              {isDeleting ? 'Menghapus...' : 'Hapus'}
+                            </button>
+                          </div>
                         </div>
                       )
                     })
@@ -1733,7 +1913,7 @@ export default function FigmaAdmin() {
             {/* ── AKTIVITAS 6: DATABASE BUYER ── */}
             {activeActivity === 'db-buyers' && (
               <section className="figma-admin-panel">
-                <div className="admin-db-toolbar">
+                <div className="admin-db-toolbar admin-db-batch-toolbar">
                   <form onSubmit={handleCreateBuyer} className="admin-db-box">
                     <input
                       type="text"
@@ -1875,7 +2055,7 @@ export default function FigmaAdmin() {
             {/* ── AKTIVITAS 7: DATABASE PESANAN ── */}
             {activeActivity === 'db-orders' && (
               <section className="figma-admin-panel">
-                <div className="admin-db-toolbar">
+                <div className="admin-db-toolbar admin-db-batch-toolbar">
                   <form onSubmit={handleCreateOrder} className="admin-db-box">
                     <input
                       type="text"

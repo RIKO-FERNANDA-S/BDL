@@ -22,6 +22,7 @@ CREATE TABLE IF NOT EXISTS batch (
   tanggal_batch DATE DEFAULT CURRENT_DATE,
   deadline_po TIMESTAMPTZ DEFAULT NULL,
   resi VARCHAR(100) DEFAULT NULL,
+  is_active BOOLEAN NOT NULL DEFAULT FALSE,
   region_id INT REFERENCES region(region_id),
   status_id INT REFERENCES status_barang(status_id)
 );

@@ -284,9 +284,21 @@ select {
   }
 
   .figma-theme-toggle--landing {
-    min-height: 38px;
-    padding: 0 12px;
+    min-height: 36px;
+    padding: 0 11px;
     font-size: 13px;
+  }
+}
+
+@media (max-width: 520px) {
+  .figma-theme-toggle--landing .theme-toggle-text-short {
+    display: none;
+  }
+
+  .figma-theme-toggle--landing {
+    width: 36px;
+    min-height: 36px;
+    padding: 0;
   }
 }
 

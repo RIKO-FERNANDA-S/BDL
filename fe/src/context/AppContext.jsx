@@ -30,6 +30,7 @@ const GROUPS_STORAGE_KEY = 'closerz_admin_groups'
 const CARDS_STORAGE_KEY = 'closerz_admin_cards'
 const ORDERS_STORAGE_KEY = 'closerz_user_orders'
 const THEME_STORAGE_KEY = 'closerz_theme'
+const ACTIVE_BATCH_STORAGE_KEY = 'closerz_active_batch'
 
 export const ADMIN_CREDENTIALS = {
   email: 'admin@closerz.com',
@@ -58,6 +59,17 @@ const getInitialOrders = () => {
     }
   } catch { }
   return []
+}
+
+const getInitialActiveBatch = () => {
+  try {
+    const saved = localStorage.getItem(ACTIVE_BATCH_STORAGE_KEY)
+    if (saved) {
+      const parsed = JSON.parse(saved)
+      if (parsed && typeof parsed === 'object') return parsed
+    }
+  } catch { }
+  return null
 }
 
 const getInitialGroups = () => {
@@ -200,6 +212,7 @@ export function AppProvider({ children }) {
   const [apiError, setApiError] = useState(null)
   const [dbInfo, setDbInfo] = useState({ mode: null, host: null, counts: null })
   const [batches, setBatches] = useState([])
+  const [cachedActiveBatch, setCachedActiveBatch] = useState(getInitialActiveBatch)
   const [backendProducts, setBackendProducts] = useState([])
   const [backendOrders, setBackendOrders] = useState([])
   const [backendBuyers, setBackendBuyers] = useState([])
@@ -220,7 +233,22 @@ export function AppProvider({ children }) {
         host: healthRes?.host || null,
         counts: healthRes?.counts || null,
       })
-      setBatches(Array.isArray(produkRes?.batches) ? produkRes.batches : [])
+      const nextBatches = Array.isArray(produkRes?.batches) ? produkRes.batches : []
+      const nextActive =
+        produkRes?.active_batch ||
+        nextBatches.find((b) => Boolean(b.is_active)) ||
+        nextBatches.find((b) => b.deadline_po && new Date(b.deadline_po).getTime() > Date.now()) ||
+        nextBatches[0] ||
+        null
+      setBatches(nextBatches)
+      setCachedActiveBatch(nextActive)
+      try {
+        if (nextActive) {
+          localStorage.setItem(ACTIVE_BATCH_STORAGE_KEY, JSON.stringify(nextActive))
+        } else {
+          localStorage.removeItem(ACTIVE_BATCH_STORAGE_KEY)
+        }
+      } catch { }
       setBackendProducts(Array.isArray(produkRes?.products) ? produkRes.products : [])
       setPaymentMethods(Array.isArray(produkRes?.payment_methods) ? produkRes.payment_methods : [])
       setBatchStatuses(Array.isArray(produkRes?.statuses) ? produkRes.statuses : [])
@@ -236,6 +264,13 @@ export function AppProvider({ children }) {
       return false
     }
   }, [])
+
+  const activeBatch =
+    batches.find((b) => Boolean(b.is_active)) ||
+    cachedActiveBatch ||
+    batches.find((b) => b.deadline_po && new Date(b.deadline_po).getTime() > Date.now()) ||
+    batches[0] ||
+    null
 
   useEffect(() => {
     refreshBackendData()
@@ -801,6 +836,7 @@ export function AppProvider({ children }) {
         apiError,
         dbInfo,
         batches,
+        activeBatch,
         backendProducts,
         backendOrders,
         backendBuyers,

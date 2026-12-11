@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef } from 'react'
+import { Component, lazy, Suspense, useEffect, useRef } from 'react'
 import { BrowserRouter, Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { AppProvider, useApp } from './context/AppContext'
 
@@ -141,14 +141,45 @@ function AppRoutes() {
   )
 }
 
+class AppErrorBoundary extends Component {
+  constructor(props) {
+    super(props)
+    this.state = { error: null }
+  }
+
+  static getDerivedStateFromError(error) {
+    return { error }
+  }
+
+  componentDidCatch(error, info) {
+    console.error('[AppErrorBoundary]', error, info)
+  }
+
+  render() {
+    if (this.state.error) {
+      return (
+        <div style={{ padding: 24, maxWidth: 680, margin: '40px auto', fontFamily: 'sans-serif', background: '#160f1c', color: '#f4eef8', borderRadius: 12, border: '1px solid #4d3db8' }}>
+          <h2 style={{ marginBottom: 8 }}>Terjadi kesalahan tampilan</h2>
+          <pre style={{ whiteSpace: 'pre-wrap', fontSize: 13, color: '#fca5a5' }}>
+            {String(this.state.error?.stack || this.state.error?.message || this.state.error)}
+          </pre>
+        </div>
+      )
+    }
+    return this.props.children
+  }
+}
+
 export default function App() {
   return (
-    <BrowserRouter basename={import.meta.env.BASE_URL}>
-      <AppProvider>
-        <PageAndDragManager />
-        <AppRoutes />
-        <GlobalToast />
-      </AppProvider>
-    </BrowserRouter>
+    <AppErrorBoundary>
+      <BrowserRouter basename={import.meta.env.BASE_URL}>
+        <AppProvider>
+          <PageAndDragManager />
+          <AppRoutes />
+          <GlobalToast />
+        </AppProvider>
+      </BrowserRouter>
+    </AppErrorBoundary>
   )
 }

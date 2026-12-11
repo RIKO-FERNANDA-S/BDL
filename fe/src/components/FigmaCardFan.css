@@ -345,55 +345,148 @@
 }
 
 /* Responsif Mobile & Tablet */
-@media (max-width: 640px) {
+@media (max-width: 1220px) and (min-width: 1101px) {
   .figma-fan-wrapper {
-    height: 380px;
+    min-height: 430px;
   }
 
   .figma-fan-stage {
-    height: 320px;
+    height: 360px;
+    transform: scale(0.88);
+    transform-origin: center center;
+  }
+}
+
+@media (max-width: 640px) {
+  .figma-fan-wrapper {
+    min-height: auto;
+    height: auto;
+    padding-bottom: 4px;
+  }
+
+  .figma-fan-dot-bg {
+    width: 100%;
+    height: 330px;
+  }
+
+  .figma-fan-stage {
+    height: 300px;
   }
 
   .figma-flipcard-item.card-left {
-    width: 160px;
-    height: 250px;
-    transform: translate(-80px, 12px) rotate(-11deg);
+    width: 152px;
+    height: 238px;
+    transform: translate(-76px, 12px) rotate(-11deg);
   }
 
+  .figma-flipcard-item.card-left:hover,
   .figma-flipcard-item.card-left.is-flipped {
-    transform: translate(-80px, 12px) rotate(-11deg);
+    transform: translate(-76px, 12px) rotate(-11deg);
   }
 
   .figma-flipcard-item.card-center {
-    width: 170px;
-    height: 265px;
+    width: 162px;
+    height: 252px;
     transform: translate(0px, -6px) rotate(0deg);
   }
 
+  .figma-flipcard-item.card-center:hover,
   .figma-flipcard-item.card-center.is-flipped {
     transform: translate(0px, -6px) rotate(0deg);
   }
 
   .figma-flipcard-item.card-right {
-    width: 160px;
-    height: 250px;
-    transform: translate(80px, 15px) rotate(11deg);
+    width: 152px;
+    height: 238px;
+    transform: translate(76px, 15px) rotate(11deg);
   }
 
+  .figma-flipcard-item.card-right:hover,
   .figma-flipcard-item.card-right.is-flipped {
-    transform: translate(80px, 15px) rotate(11deg);
+    transform: translate(76px, 15px) rotate(11deg);
   }
 
   .figma-card-name {
-    font-size: 16px;
+    font-size: 15px;
   }
 
   .card-center .figma-card-name {
-    font-size: 17px;
+    font-size: 16px;
   }
 
   .figma-card-num {
     font-size: 11px;
+  }
+
+  .figma-fan-hint-text {
+    margin-top: 18px;
+    font-size: 13px;
+  }
+}
+
+@media (max-width: 420px) {
+  .figma-fan-stage {
+    height: 250px;
+  }
+
+  .figma-fan-dot-bg {
+    height: 270px;
+  }
+
+  .figma-flipcard-item.card-left {
+    width: 128px;
+    height: 198px;
+    transform: translate(-60px, 10px) rotate(-10deg);
+  }
+
+  .figma-flipcard-item.card-left:hover,
+  .figma-flipcard-item.card-left.is-flipped {
+    transform: translate(-60px, 10px) rotate(-10deg);
+  }
+
+  .figma-flipcard-item.card-center {
+    width: 138px;
+    height: 212px;
+    transform: translate(0px, -5px) rotate(0deg);
+  }
+
+  .figma-flipcard-item.card-center:hover,
+  .figma-flipcard-item.card-center.is-flipped {
+    transform: translate(0px, -5px) rotate(0deg);
+  }
+
+  .figma-flipcard-item.card-right {
+    width: 128px;
+    height: 198px;
+    transform: translate(60px, 12px) rotate(10deg);
+  }
+
+  .figma-flipcard-item.card-right:hover,
+  .figma-flipcard-item.card-right.is-flipped {
+    transform: translate(60px, 12px) rotate(10deg);
+  }
+
+  .figma-card-front {
+    padding: 12px;
+  }
+
+  .figma-card-name {
+    font-size: 13px;
+  }
+
+  .card-center .figma-card-name {
+    font-size: 14px;
+  }
+
+  .figma-card-group {
+    font-size: 9.5px;
+  }
+
+  .figma-fan-hint-text {
+    margin-top: 12px;
+    font-size: 12px;
+    white-space: normal;
+    text-align: center;
   }
 }
 

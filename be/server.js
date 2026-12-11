@@ -31,6 +31,37 @@ function handlePgError(res, err, fallbackMsg) {
   return res.status(500).json({ error: `${fallbackMsg}: ${err.message}` })
 }
 
+let batchSchemaReadyPromise = null
+
+function ensureBatchSchema() {
+  if (!batchSchemaReadyPromise) {
+    batchSchemaReadyPromise = (async () => {
+      await query(
+        'ALTER TABLE batch ADD COLUMN IF NOT EXISTS is_active BOOLEAN NOT NULL DEFAULT FALSE'
+      )
+      const activeRes = await query(
+        'SELECT batch_id FROM batch WHERE is_active = TRUE LIMIT 1'
+      )
+      if (activeRes.rowCount === 0) {
+        await query(`
+          UPDATE batch
+          SET is_active = TRUE
+          WHERE batch_id = (
+            SELECT batch_id
+            FROM batch
+            ORDER BY (deadline_po IS NOT NULL AND deadline_po > NOW()) DESC, batch_id DESC
+            LIMIT 1
+          )
+        `)
+      }
+    })().catch((err) => {
+      batchSchemaReadyPromise = null
+      throw err
+    })
+  }
+  return batchSchemaReadyPromise
+}
+
 // ── HEALTH & META ──────────────────────────────────────────────────────────
 app.get(['/', '/health', '/api/health'], async (_req, res) => {
   try {
@@ -74,6 +105,7 @@ app.get('/api/meta', async (_req, res) => {
 // ── PRODUK CRUD (+ /produk.php compatibility) ───────────────────────────────
 app.get('/produk.php', async (req, res) => {
   try {
+    await ensureBatchSchema()
     const prodLimit = Math.min(200, Math.max(1, Number(req.query.limit) || 100))
     const batchLimit = Math.min(200, Math.max(1, Number(req.query.batch_limit) || 50))
     const [batches, products, paymentMethods, statuses, regions] = await Promise.all([
@@ -91,7 +123,10 @@ app.get('/produk.php', async (req, res) => {
       query('SELECT * FROM status_barang ORDER BY status_id ASC'),
       query('SELECT * FROM region ORDER BY region_id ASC'),
     ])
+    const activeBatch =
+      batches.rows.find((b) => b.is_active) || batches.rows[0] || null
     res.json({
+      active_batch: activeBatch,
       batches: batches.rows,
       products: products.rows,
       payment_methods: paymentMethods.rows,
@@ -224,6 +259,7 @@ app.delete('/api/products/:id', async (req, res) => {
 // ── BATCH CRUD (+ /update_batch.php compatibility) ─────────────────────────
 app.get('/api/batches', async (req, res) => {
   try {
+    await ensureBatchSchema()
     const { limit, offset, search } = parsePagination(req, 50, 200)
     const whereClause = search
       ? 'WHERE b.no_batch ILIKE $1 OR COALESCE(b.resi, \'\') ILIKE $1 OR COALESCE(r.nama_region, \'\') ILIKE $1'
@@ -262,22 +298,32 @@ app.get('/api/batches', async (req, res) => {
 
 app.post('/api/batches', async (req, res) => {
   try {
+    await ensureBatchSchema()
     const noBatch = String(req.body?.no_batch || '').trim()
     const regionId = Number(req.body?.region_id || 0)
     const statusId = Number(req.body?.status_id || 0)
     const tanggalBatch = req.body?.tanggal_batch || new Date().toISOString().slice(0, 10)
-    const deadlinePo = req.body?.deadline_po || null
+    const deadlinePo =
+      req.body?.deadline_po && String(req.body.deadline_po).trim() !== ''
+        ? String(req.body.deadline_po).trim()
+        : null
     const resi = req.body?.resi ? String(req.body.resi).trim() : null
+    const isActive = Boolean(req.body?.is_active)
 
     if (!noBatch || regionId <= 0 || statusId <= 0) {
       return res.status(400).json({ error: 'no_batch, region_id, dan status_id wajib diisi' })
     }
 
-    const inserted = await query(
-      `INSERT INTO batch (no_batch, tanggal_batch, deadline_po, resi, region_id, status_id)
-       VALUES ($1, $2, $3, $4, $5, $6) RETURNING *`,
-      [noBatch, tanggalBatch, deadlinePo, resi, regionId, statusId]
-    )
+    const inserted = await withTransaction(async (client) => {
+      if (isActive) {
+        await client.query('UPDATE batch SET is_active = FALSE')
+      }
+      return client.query(
+        `INSERT INTO batch (no_batch, tanggal_batch, deadline_po, resi, is_active, region_id, status_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *`,
+        [noBatch, tanggalBatch, deadlinePo, resi, isActive, regionId, statusId]
+      )
+    })
     res.status(201).json({
       message: 'Batch berhasil dibuat',
       batch: inserted.rows[0],
@@ -294,6 +340,7 @@ app.post('/update_batch.php', updateBatchHandler)
 
 async function updateBatchHandler(req, res) {
   try {
+    await ensureBatchSchema()
     const batchId = Number(req.params.id || req.body?.batch_id || 0)
     if (!batchId) return res.status(400).json({ error: 'batch_id wajib diisi' })
 
@@ -312,25 +359,36 @@ async function updateBatchHandler(req, res) {
     const tanggalBatch =
       req.body?.tanggal_batch !== undefined ? req.body.tanggal_batch : current.tanggal_batch
     const deadlinePo =
-      req.body?.deadline_po !== undefined ? req.body.deadline_po : current.deadline_po
+      req.body?.deadline_po !== undefined
+        ? req.body.deadline_po && String(req.body.deadline_po).trim() !== ''
+          ? String(req.body.deadline_po).trim()
+          : null
+        : current.deadline_po
     const resi =
       req.body?.resi !== undefined
         ? req.body.resi && String(req.body.resi).trim() !== ''
           ? String(req.body.resi).trim()
           : null
         : current.resi
+    const isActive =
+      req.body?.is_active !== undefined ? Boolean(req.body.is_active) : Boolean(current.is_active)
 
     if (!noBatch || statusId <= 0) {
       return res.status(400).json({ error: 'no_batch dan status_id harus valid' })
     }
 
-    const updated = await query(
-      `UPDATE batch
-       SET no_batch = $1, tanggal_batch = $2, deadline_po = $3, resi = $4, region_id = $5, status_id = $6
-       WHERE batch_id = $7
-       RETURNING *`,
-      [noBatch, tanggalBatch, deadlinePo, resi, regionId, statusId, batchId]
-    )
+    const updated = await withTransaction(async (client) => {
+      if (isActive) {
+        await client.query('UPDATE batch SET is_active = FALSE WHERE batch_id <> $1', [batchId])
+      }
+      return client.query(
+        `UPDATE batch
+         SET no_batch = $1, tanggal_batch = $2, deadline_po = $3, resi = $4, region_id = $5, status_id = $6, is_active = $7
+         WHERE batch_id = $8
+         RETURNING *`,
+        [noBatch, tanggalBatch, deadlinePo, resi, regionId, statusId, isActive, batchId]
+      )
+    })
     res.json({
       message: 'Data batch berhasil diperbarui',
       batch: updated.rows[0],
@@ -343,10 +401,23 @@ async function updateBatchHandler(req, res) {
 
 app.delete('/api/batches/:id', async (req, res) => {
   try {
+    await ensureBatchSchema()
     const id = Number(req.params.id)
     if (!id) return res.status(400).json({ error: 'batch_id tidak valid' })
 
-    const deleted = await query('DELETE FROM batch WHERE batch_id = $1 RETURNING *', [id])
+    const deleted = await withTransaction(async (client) => {
+      const delRes = await client.query('DELETE FROM batch WHERE batch_id = $1 RETURNING *', [id])
+      if (delRes.rowCount > 0 && delRes.rows[0]?.is_active) {
+        await client.query(`
+          UPDATE batch
+          SET is_active = TRUE
+          WHERE batch_id = (
+            SELECT batch_id FROM batch ORDER BY batch_id DESC LIMIT 1
+          )
+        `)
+      }
+      return delRes
+    })
     if (deleted.rowCount === 0) {
       return res.status(404).json({ error: 'Batch tidak ditemukan' })
     }
@@ -745,6 +816,7 @@ app.listen(PORT, async () => {
   console.log(`[API] GO Closerz Backend berjalan di http://localhost:${PORT}`)
   try {
     await getPool()
+    await ensureBatchSchema()
   } catch (err) {
     console.error('[DB] Peringatan awal koneksi:', err.message)
   }
