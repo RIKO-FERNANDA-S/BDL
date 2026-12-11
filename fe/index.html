@@ -17,6 +17,10 @@
   <script type="text/javascript">
     (function(l) {
       if (l.search[1] === '/' ) {
+        if (l.search.indexOf('?/&') === 0 || l.search.indexOf('~and~/~and~') !== -1) {
+          window.history.replaceState(null, null, (l.pathname.replace(/\/+$/, '') || '/') + l.hash);
+          return;
+        }
         var decoded = l.search.slice(1).split('&').map(function(s) { 
           return s.replace(/~and~/g, '&')
         }).join('?');
