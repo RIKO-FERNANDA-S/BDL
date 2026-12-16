@@ -72,12 +72,45 @@ const getInitialActiveBatch = () => {
   return null
 }
 
+// Data bawaan yang SUDAH pernah dimuat browser ini. Data bawaan baru (mis. band
+// yang ditambahkan belakangan) otomatis ikut tampil, sedangkan data bawaan yang
+// sengaja dihapus admin tidak muncul kembali.
+const SEEN_DEFAULTS_KEY = 'closerz_seen_defaults'
+
+const readSeenDefaults = () => {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(SEEN_DEFAULTS_KEY) || 'null')
+    if (parsed && Array.isArray(parsed.groups) && Array.isArray(parsed.cards)) return parsed
+  } catch { }
+  return null
+}
+
+const markDefaultsSeen = () => {
+  try {
+    localStorage.setItem(
+      SEEN_DEFAULTS_KEY,
+      JSON.stringify({ groups: DEFAULT_GROUPS.map((g) => g.id), cards: FIGMA_CATALOG_CARDS.map((c) => c.id) })
+    )
+  } catch { }
+}
+
+// Sebelum fitur ini ada, browser hanya pernah melihat 7 kartu CYE awal
+const LEGACY_SEEN = { groups: ['cye'], cards: [201, 202, 203, 204, 205, 206, 207] }
+
 const getInitialGroups = () => {
   try {
     const saved = localStorage.getItem(GROUPS_STORAGE_KEY)
     if (saved) {
       const parsed = JSON.parse(saved)
-      if (Array.isArray(parsed) && parsed.length > 0) return parsed
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        const seen = readSeenDefaults() || LEGACY_SEEN
+        const missing = DEFAULT_GROUPS.filter(
+          (g) =>
+            !seen.groups.includes(g.id) &&
+            !parsed.some((p) => (p.name || '').toLowerCase() === g.name.toLowerCase())
+        )
+        return [...parsed, ...missing]
+      }
     }
   } catch { }
   return DEFAULT_GROUPS
@@ -89,14 +122,21 @@ const getInitialCards = () => {
     if (saved) {
       const parsed = JSON.parse(saved)
       if (Array.isArray(parsed) && parsed.length > 0) {
+        // Kartu bawaan baru yang belum pernah dimuat browser ini ikut ditambahkan
+        const seen = readSeenDefaults() || LEGACY_SEEN
+        const missing = FIGMA_CATALOG_CARDS.filter(
+          (dc) => !seen.cards.includes(dc.id) && !parsed.some((c) => c.id === dc.id)
+        )
         // Sinkronkan status Pre-Order & Ready Stock untuk kartu default CYE
-        return parsed.map((c) => {
+        return [...parsed, ...missing].map((c) => {
           const defaultRef = FIGMA_CATALOG_CARDS.find((dc) => dc.id === c.id || dc.name?.toLowerCase() === c.name?.toLowerCase())
           if (defaultRef) {
             return {
               ...c,
               status: defaultRef.status,
               image: defaultRef.image, // Selalu gunakan asset foto member terbaru yang valid
+              imagePosition: defaultRef.imagePosition,
+              imageCredit: defaultRef.imageCredit,
               slots: defaultRef.status === 'Pre-Order' ? 99 : (c.slots !== undefined ? c.slots : defaultRef.slots),
             }
           }
@@ -179,6 +219,11 @@ export function AppProvider({ children }) {
   // Dynamic Groups & Cards for Admin and Catalog
   const [groups, setGroups] = useState(getInitialGroups)
   const [catalogCards, setCatalogCards] = useState(getInitialCards)
+
+  // Catat data bawaan yang sudah dimuat, supaya yang dihapus admin tidak muncul lagi
+  useEffect(() => {
+    markDefaultsSeen()
+  }, [])
 
   // Cart & Orders
   const [cart, setCart] = useState([])
@@ -316,6 +361,7 @@ export function AppProvider({ children }) {
       ].filter(Boolean)
 
       const res = await createOrder({
+        kode_pesanan: newOrder.id, // kode GCZ yang dipegang buyer, disimpan di pesanan.kode_pesanan
         nama_buyer: newOrder.recipientName || user?.name || user?.email || 'Guest',
         batch_id: activeBatchId,
         metode_id: orderData.metodeId ?? null,
@@ -391,6 +437,12 @@ export function AppProvider({ children }) {
 
   // Tambah photocard ke keranjang
   const add = (card, qty = 1) => {
+    // Validasi: hanya pengguna yang sudah login yang boleh mengisi keranjang
+    if (!user) {
+      showToast('Silakan login atau buat akun dulu untuk menambahkan kartu ke keranjang.')
+      return false
+    }
+
     const catalogRef =
       catalogCards.find((c) => c.id === card.id || c.name?.toLowerCase() === card.name?.toLowerCase()) ||
       FIGMA_CATALOG_CARDS.find((dc) => dc.id === card.id || dc.name?.toLowerCase() === card.name?.toLowerCase())
@@ -401,7 +453,7 @@ export function AppProvider({ children }) {
 
     // Untuk Ready Stock, cek ketersediaan slot. Untuk Pre-Order, selalu bisa dipesan!
     if (!isPO && availableSlot <= 0) {
-      showToast(`Slot untuk ${card.name} sudah habis!`)
+      showToast(`Stok ${card.name} sudah habis!`)
       return false
     }
 
@@ -694,7 +746,7 @@ export function AppProvider({ children }) {
           : c
       )
     )
-    showToast(`Slot kartu berhasil ditambah (+${amount})!`)
+    showToast(`Stok kartu berhasil ditambah (+${amount})!`)
   }
 
   const setCardSlotDirect = (cardId, newTotal) => {
@@ -711,7 +763,7 @@ export function AppProvider({ children }) {
         c.id === cardId ? { ...c, slots: val, stock: val } : c
       )
     )
-    showToast(`Slot kartu berhasil diubah menjadi ${val}!`)
+    showToast(`Stok kartu berhasil diubah menjadi ${val}!`)
   }
 
   const toggleCardStatus = (cardId) => {

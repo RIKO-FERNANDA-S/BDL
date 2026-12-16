@@ -60,10 +60,18 @@ export async function fetchProducts({ search = '', limit = 30, offset = 0 } = {}
   return request(`/api/products?${qs.toString()}`, { method: 'GET' })
 }
 
-export async function createProduct({ nama_barang, harga = 0, gambar_url = null }) {
+// band_id & member_id null → database menebak band/member dari nama produk
+export async function createProduct({
+  nama_barang,
+  harga = 0,
+  gambar_url = null,
+  stok_awal = 0,
+  band_id = null,
+  member_id = null,
+}) {
   return request('/api/products', {
     method: 'POST',
-    body: JSON.stringify({ nama_barang, harga, gambar_url }),
+    body: JSON.stringify({ nama_barang, harga, gambar_url, stok_awal, band_id, member_id }),
   })
 }
 
@@ -170,6 +178,48 @@ export async function updateOrder(orderId, payload) {
     method: 'PATCH',
     body: JSON.stringify(payload),
   })
+}
+
+// ── LAPORAN PENJUALAN ──────────────────────────────────────────────────────
+function laporanQuery({ dari, sampai, status = 'PAID', hari = [], band = null, member = null }) {
+  return new URLSearchParams({
+    dari,
+    sampai,
+    status,
+    ...(hari.length > 0 ? { hari: hari.join(',') } : {}),
+    ...(band !== null && band !== '' ? { band: String(band) } : {}),
+    ...(member !== null && member !== '' ? { member: String(member) } : {}),
+  }).toString()
+}
+
+// ── LAPORAN ADMIN (stok, batch, piutang, buyer teratas) ────────────────────
+export async function fetchReportStok() {
+  return request('/api/reports/stok', { method: 'GET', timeoutMs: 20000 })
+}
+
+export async function fetchReportBatch() {
+  return request('/api/reports/batch', { method: 'GET', timeoutMs: 20000 })
+}
+
+export async function fetchReportPiutang() {
+  return request('/api/reports/piutang', { method: 'GET', timeoutMs: 20000 })
+}
+
+export async function fetchReportBuyer({ dari, sampai, limit = 10 }) {
+  const qs = new URLSearchParams({ dari, sampai, limit: String(limit) })
+  return request(`/api/reports/buyer?${qs.toString()}`, { method: 'GET', timeoutMs: 20000 })
+}
+
+export async function fetchLaporanOpsi() {
+  return request('/api/laporan/opsi', { method: 'GET' })
+}
+
+export async function fetchLaporan(filter) {
+  return request(`/api/laporan?${laporanQuery(filter)}`, { method: 'GET', timeoutMs: 20000 })
+}
+
+export async function fetchLaporanDetail(filter) {
+  return request(`/api/laporan/detail?${laporanQuery(filter)}`, { method: 'GET', timeoutMs: 30000 })
 }
 
 export async function deleteOrder(orderId) {

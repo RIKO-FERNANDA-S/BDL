@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useLocation } from 'react-router-dom'
 import { useApp } from '../context/AppContext'
 import FigmaCardFan from './FigmaCardFan'
 import ThemeToggle from './ThemeToggle'
@@ -148,6 +148,18 @@ export default function FigmaLandingPage() {
   }
 
   const handleAddToCart = (card) => {
+    // Belum login → arahkan ke halaman login, lalu kembali ke katalog setelah berhasil
+    if (!user) {
+      navigate('/login', {
+        state: {
+          notice: `Masuk atau buat akun dulu untuk menambahkan ${card.name} ke keranjang.`,
+          noticeType: 'error',
+          redirectTo: '/landing',
+          redirectScrollTo: 'figma-katalog',
+        },
+      })
+      return
+    }
     const qty = cardQtys[card.id] || 1
     add(
       {
@@ -164,6 +176,17 @@ export default function FigmaLandingPage() {
       qty
     )
   }
+
+  // Kembali dari login (setelah diminta login saat menambah ke keranjang) → gulir ke katalog
+  const location = useLocation()
+  useEffect(() => {
+    const target = location.state?.scrollTo
+    if (!target) return undefined
+    const t = setTimeout(() => {
+      document.getElementById(target)?.scrollIntoView({ behavior: 'smooth' })
+    }, 350)
+    return () => clearTimeout(t)
+  }, [location.state])
 
   const scrollToSection = (id) => {
     setIsMobileMenuOpen(false)
@@ -615,7 +638,9 @@ export default function FigmaLandingPage() {
                       <img
                         src={card.image}
                         alt={card.name}
+                        title={card.imageCredit || undefined}
                         className="figma-card-art-img"
+                        style={card.imagePosition ? { objectPosition: card.imagePosition } : undefined}
                         loading="lazy"
                       />
                     ) : (
@@ -646,7 +671,7 @@ export default function FigmaLandingPage() {
                     ) : (
                       /* Status Ready Stock: Tampilkan sisa slot */
                       <p className={`figma-card-slot ${isOutOfStock ? 'is-empty' : ''}`}>
-                        {isOutOfStock ? 'Slot habis' : `Sisa ${currentSlots} slot`}
+                        {isOutOfStock ? 'Stok habis' : `Sisa stok ${currentSlots}`}
                       </p>
                     )}
                   </div>
@@ -692,8 +717,9 @@ export default function FigmaLandingPage() {
                     onClick={() => handleAddToCart(card)}
                     disabled={isOutOfStock}
                     data-name="button"
+                    title={!user && !isOutOfStock ? 'Login atau buat akun dulu untuk memesan' : undefined}
                   >
-                    {isOutOfStock ? 'Slot habis' : 'Tambah ke keranjang'}
+                    {isOutOfStock ? 'Stok habis' : user ? 'Tambah ke keranjang' : 'Login untuk memesan'}
                   </button>
                 </article>
               )
@@ -720,7 +746,7 @@ export default function FigmaLandingPage() {
               <div className="figma-step-num" data-node-id="1:125">1</div>
               <h3 className="figma-step-title" data-node-id="1:127">Pilih kartu</h3>
               <p className="figma-step-desc" data-node-id="1:128">
-                Tambahkan photocard ke keranjang sebelum slot habis.
+                Tambahkan photocard ke keranjang sebelum stok habis.
               </p>
             </div>
 

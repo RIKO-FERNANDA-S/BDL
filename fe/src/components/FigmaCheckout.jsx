@@ -134,7 +134,7 @@ export default function FigmaCheckout() {
       `Skema Pembayaran : ${form.paymentOption === 'dp50' ? 'DP 50%' : 'Pelunasan Penuh'}\n` +
       `JUMLAH TRANSFER : ${formatRupiah(payNowVal)}\n` +
       `-----------------------------------\n` +
-      `Mohon verifikasi slot kartu dan kirimkan info pembayaran LINE. Terima kasih!`
+      `Mohon verifikasi stok kartu dan kirimkan info pembayaran LINE. Terima kasih!`
     )
   }
 
@@ -377,7 +377,7 @@ export default function FigmaCheckout() {
             </p>
 
             <p style={{ color: '#c7dde9', fontSize: 14, maxWidth: 540, margin: '0 auto 24px', lineHeight: 1.6 }}>
-              Pesanan kartu Anda telah berhasil dibuat. Silakan klik tombol di bawah untuk <strong>konfirmasi ke LINE Admin</strong> agar slot kartu diverifikasi dan info pembayaran diberikan.
+              Pesanan kartu Anda telah berhasil dibuat. Silakan klik tombol di bawah untuk <strong>konfirmasi ke LINE Admin</strong> agar stok kartu diverifikasi dan info pembayaran diberikan.
             </p>
 
             {/* Tombol Utama: Konfirmasi ke LINE Admin di Tampilan Orderan Berhasil */}
@@ -990,7 +990,7 @@ export default function FigmaCheckout() {
                     marginTop: 8,
                   }}
                 >
-                  Slot kartu akan berkurang secara otomatis dan konfirmasi ke LINE Admin dapat dilakukan di tampilan orderan berhasil.
+                  Stok kartu akan berkurang secara otomatis dan konfirmasi ke LINE Admin dapat dilakukan di tampilan orderan berhasil.
                 </div>
               </div>
             </form>

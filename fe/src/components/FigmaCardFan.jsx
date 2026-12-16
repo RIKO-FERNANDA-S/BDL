@@ -1,15 +1,6 @@
 import { useState } from 'react'
 import './FigmaCardFan.css'
-
-// Foto member depan (Close Your Eyes / CYE)
-import minwookImg from '../assets/members/minwook.jpg'
-import jingxiangImg from '../assets/members/jingxiang.jpg'
-import yeojunImg from '../assets/members/yeojun.jpg'
-
-// Asset gambar body belakang kartu (Warna gradasi aurora murni tanpa text)
-import cardBackYuna from '../assets/figma/card-bg-yuna.png'
-import cardBackKair from '../assets/figma/card-bg-kair.png'
-import cardBackMira from '../assets/figma/card-bg-mira.png'
+import { SHOWCASE_CARDS } from '../data/showcaseCards'
 
 // 4-pointed sparkle SVG icon
 function SparkleIcon() {
@@ -20,42 +11,14 @@ function SparkleIcon() {
   )
 }
 
-// 3 Photocard Close Your Eyes (CYE): Tampak depan foto member, body belakang asset gambar user
-export const FAN_CARDS_DATA = [
-  {
-    key: 'jingxiang',
-    posClass: 'card-left',
-    num: '02',
-    hasSparkle: true,
-    name: 'JINGXIANG',
-    group: 'CYE',
-    photo: jingxiangImg,
-    backImg: cardBackYuna,
-    dataNodeId: '1:73',
-  },
-  {
-    key: 'minwook',
-    posClass: 'card-center',
-    num: '01',
-    hasSparkle: true,
-    name: 'MINWOOK',
-    group: 'CYE',
-    photo: minwookImg,
-    backImg: cardBackKair,
-    dataNodeId: '1:85',
-  },
-  {
-    key: 'yeojun',
-    posClass: 'card-right',
-    num: '03',
-    hasSparkle: true,
-    name: 'YEOJUN',
-    group: 'CYE',
-    photo: yeojunImg,
-    backImg: cardBackMira,
-    dataNodeId: '1:79',
-  },
-]
+// 3 photocard dari 3 band berbeda: kiri BLACKPINK, tengah CYE, kanan Hearts2Hearts
+const POSISI = { jennie: ['card-left', '1:73'], minwook: ['card-center', '1:85'], jiwoo: ['card-right', '1:79'] }
+export const FAN_CARDS_DATA = SHOWCASE_CARDS.map((c) => ({
+  ...c,
+  posClass: POSISI[c.key][0],
+  dataNodeId: POSISI[c.key][1],
+  hasSparkle: true,
+}))
 
 export default function FigmaCardFan({ className = '', style = {} }) {
   const [flipped, setFlipped] = useState({})
@@ -103,7 +66,9 @@ export default function FigmaCardFan({ className = '', style = {} }) {
                   <img
                     src={card.photo}
                     alt={card.name}
+                    title={card.credit || undefined}
                     className="figma-fan-card-img"
+                    style={{ objectPosition: card.photoPosition }}
                     loading="eager"
                   />
                   {/* Gradient shadow di bagian bawah untuk kontras nama */}
