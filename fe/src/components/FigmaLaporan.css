@@ -1,0 +1,1088 @@
+/* ─────────────────────────────────────────────────────────────
+   LAPORAN PENJUALAN — mengikuti gaya panel admin (flat, solid)
+   ───────────────────────────────────────────────────────────── */
+.laporan {
+  --lp-surface: #160f1c;
+  --lp-surface-2: #110b17;
+  --lp-border: #2d2036;
+  --lp-border-strong: #3e2d4d;
+  --lp-text: #f4eef8;
+  --lp-muted: #a99fbc;
+  --lp-accent: #7dc8ff;
+  --lp-accent-ink: #0b0714;
+  --lp-bar: #7dc8ff;
+  --lp-bar-hover: #b5e0ff;
+  --lp-grid: #2a1f33;
+  --lp-paid-bg: rgba(74, 222, 128, 0.12);
+  --lp-paid: #4ade80;
+  --lp-unpaid-bg: rgba(251, 191, 36, 0.12);
+  --lp-unpaid: #fbbf24;
+
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  color: var(--lp-text);
+}
+
+[data-theme='light'] .laporan {
+  --lp-surface: #ffffff;
+  --lp-surface-2: #f8f9fc;
+  --lp-border: #d7deee;
+  --lp-border-strong: #cbd5e1;
+  --lp-text: #120e24;
+  --lp-muted: #5b6478;
+  --lp-accent: #2b1e79;
+  --lp-accent-ink: #ffffff;
+  --lp-bar: #4d3db8;
+  --lp-bar-hover: #2b1e79;
+  --lp-grid: #e8ecf5;
+  --lp-paid-bg: #dcfce7;
+  --lp-paid: #166534;
+  --lp-unpaid-bg: #fef3c7;
+  --lp-unpaid: #92400e;
+}
+
+/* ── FILTER ── */
+.laporan-filter {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.laporan-filter-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.laporan-filter-label {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--lp-muted);
+  min-width: 104px;
+}
+
+.laporan-chips {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.laporan-chip {
+  min-height: 34px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid var(--lp-border-strong);
+  background: var(--lp-surface-2);
+  color: var(--lp-text);
+  font: 600 13px 'Figtree', sans-serif;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.laporan-chip:hover {
+  border-color: var(--lp-accent);
+}
+
+.laporan-chip.is-active {
+  background: var(--lp-accent);
+  border-color: var(--lp-accent);
+  color: var(--lp-accent-ink);
+}
+
+.laporan-filter-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+@media (max-width: 900px) {
+  .laporan-filter-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 480px) {
+  .laporan-filter-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.laporan-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--lp-muted);
+}
+
+.laporan-field .admin-db-input,
+.laporan-field .admin-db-select {
+  width: 100%;
+  color-scheme: dark;
+}
+
+[data-theme='light'] .laporan-field .admin-db-input,
+[data-theme='light'] .laporan-field .admin-db-select {
+  color-scheme: light;
+}
+
+/* Langkah 1 & 2 */
+.laporan-step {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.laporan-step-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--lp-text);
+}
+
+.laporan-step-no {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--lp-accent);
+  color: var(--lp-accent-ink);
+  font-size: 12px;
+  font-weight: 800;
+  flex-shrink: 0;
+}
+
+.laporan-period-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  border-radius: 10px;
+  background: var(--lp-surface-2);
+  border: 1px solid var(--lp-border);
+  max-width: 620px;
+}
+
+@media (max-width: 520px) {
+  .laporan-period-tabs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.laporan-period-tabs button {
+  min-height: 40px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--lp-muted);
+  font: 700 13.5px 'Figtree', sans-serif;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.laporan-period-tabs button:hover {
+  color: var(--lp-text);
+}
+
+.laporan-period-tabs button.is-active {
+  background: var(--lp-accent);
+  color: var(--lp-accent-ink);
+}
+
+.laporan-picker {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.laporan-picker-input {
+  width: 200px;
+  color-scheme: dark;
+}
+
+.laporan-picker-input.is-year {
+  width: 110px;
+}
+
+[data-theme='light'] .laporan-picker-input {
+  color-scheme: light;
+}
+
+.laporan-nav-btn {
+  width: 44px;
+  height: 44px;
+  border-radius: 8px;
+  border: 1px solid var(--lp-border-strong);
+  background: var(--lp-surface-2);
+  color: var(--lp-text);
+  font-size: 22px;
+  line-height: 1;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.laporan-nav-btn:hover {
+  border-color: var(--lp-accent);
+}
+
+.laporan-chip:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.laporan-chip:disabled:hover {
+  border-color: var(--lp-border-strong);
+}
+
+/* Layar sempit: panah + kotak pilihan tetap satu baris, tombol "ini" di bawah */
+@media (max-width: 520px) {
+  .laporan-picker:not(.is-range) .laporan-picker-input {
+    flex: 1 1 0;
+    width: auto;
+    min-width: 0;
+  }
+  .laporan-picker:not(.is-range) .laporan-picker-input.is-year {
+    flex: 0 0 92px;
+  }
+  .laporan-picker:not(.is-range) .laporan-chip {
+    flex-basis: 100%;
+  }
+}
+
+.laporan-picker.is-range {
+  align-items: flex-end;
+}
+
+.laporan-picker.is-range .laporan-field {
+  width: 180px;
+}
+
+.laporan-range-sep {
+  padding-bottom: 12px;
+  color: var(--lp-muted);
+}
+
+.laporan-range-shortcuts {
+  padding-bottom: 5px;
+  margin-left: 6px;
+}
+
+/* Langkah 3: band & member */
+.laporan-step-optional {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--lp-muted);
+  border: 1px solid var(--lp-border-strong);
+  border-radius: 999px;
+  padding: 1px 8px;
+}
+
+.laporan-band-picker {
+  align-items: flex-end;
+}
+
+.laporan-band-picker .laporan-field {
+  width: 240px;
+}
+
+@media (max-width: 520px) {
+  .laporan-band-picker .laporan-field {
+    width: 100%;
+  }
+}
+
+.laporan-reset-produk {
+  margin-bottom: 5px;
+}
+
+.laporan-hint {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--lp-muted);
+}
+
+.laporan-hint code {
+  font-size: 12px;
+}
+
+/* Ringkasan periode + tombol aksi */
+.laporan-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding-top: 14px;
+  border-top: 1px solid var(--lp-border);
+}
+
+.laporan-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.laporan-summary-eyebrow {
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--lp-muted);
+}
+
+.laporan-summary-title {
+  font-family: 'Unbounded', sans-serif;
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--lp-accent);
+}
+
+.laporan-summary-sub {
+  font-size: 12.5px;
+  color: var(--lp-muted);
+}
+
+.laporan-summary-produk {
+  margin-top: 4px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--lp-muted);
+}
+
+.laporan-summary-produk.is-filtered {
+  color: var(--lp-text);
+}
+
+.laporan-summary-produk.is-filtered::before {
+  content: '● ';
+  color: var(--lp-accent);
+}
+
+.laporan-summary.is-error .laporan-summary-title {
+  color: #f87171;
+}
+
+.laporan-actions-btns {
+  display: flex;
+  gap: 8px;
+}
+
+/* ── KPI ── */
+.laporan-body {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  transition: opacity 0.15s ease;
+}
+
+.laporan-body.is-loading {
+  opacity: 0.55;
+}
+
+.laporan-kpis {
+  display: grid;
+  grid-template-columns: 1.5fr repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+@media (max-width: 1100px) {
+  .laporan-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .laporan-kpi.is-main {
+    grid-column: 1 / -1;
+  }
+}
+
+.laporan-kpi {
+  background: var(--lp-surface);
+  border: 1px solid var(--lp-border);
+  border-radius: 14px;
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.laporan-kpi span {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--lp-muted);
+}
+
+.laporan-kpi strong {
+  font-family: 'Unbounded', sans-serif;
+  font-size: 19px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.laporan-kpi.is-main strong {
+  font-size: 24px;
+  color: var(--lp-accent);
+}
+
+/* ── KARTU ── */
+.laporan-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.laporan-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.laporan-card-title {
+  font-family: 'Unbounded', sans-serif;
+  font-size: 15px;
+  font-weight: 700;
+  margin: 0;
+}
+
+.laporan-card-sub {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--lp-muted);
+}
+
+.laporan-toggles {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.laporan-seg {
+  display: inline-flex;
+  border: 1px solid var(--lp-border-strong);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.laporan-seg button {
+  min-height: 34px;
+  padding: 0 12px;
+  border: 0;
+  background: var(--lp-surface-2);
+  color: var(--lp-text);
+  font: 600 12.5px 'Figtree', sans-serif;
+  cursor: pointer;
+}
+
+.laporan-seg button + button {
+  border-left: 1px solid var(--lp-border-strong);
+}
+
+.laporan-seg button.is-active {
+  background: var(--lp-accent);
+  color: var(--lp-accent-ink);
+}
+
+/* ── GRAFIK ── */
+.laporan-chart {
+  position: relative;
+  width: 100%;
+  min-height: 280px;
+}
+
+.laporan-grid {
+  stroke: var(--lp-grid);
+  stroke-width: 1;
+}
+
+.laporan-baseline {
+  stroke: var(--lp-border-strong);
+  stroke-width: 1;
+}
+
+.laporan-axis-text {
+  fill: var(--lp-muted);
+  font: 500 11px 'Figtree', sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+
+.laporan-bar {
+  fill: var(--lp-bar);
+  transition: fill 0.1s ease;
+}
+
+.laporan-bar.is-hover {
+  fill: var(--lp-bar-hover);
+}
+
+.laporan-tooltip {
+  position: absolute;
+  top: 6px;
+  transform: translateX(-50%);
+  background: var(--lp-surface-2);
+  border: 1px solid var(--lp-border-strong);
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  pointer-events: none;
+  white-space: nowrap;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25);
+  z-index: 2;
+}
+
+.laporan-tooltip-title {
+  font-weight: 700;
+  margin-bottom: 2px;
+}
+
+.laporan-tooltip strong {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── ANALISIS ── */
+.laporan-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+}
+
+@media (max-width: 1100px) {
+  .laporan-grid-3 {
+    grid-template-columns: 1fr;
+  }
+}
+
+.laporan-hbar-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.laporan-hbar-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.laporan-hbar-head strong {
+  font-variant-numeric: tabular-nums;
+}
+
+.laporan-hbar-track {
+  height: 8px;
+  margin-top: 5px;
+  border-radius: 4px;
+  background: var(--lp-grid);
+  overflow: hidden;
+}
+
+.laporan-hbar-fill {
+  height: 100%;
+  background: var(--lp-bar);
+  border-radius: 4px;
+}
+
+.laporan-hbar-sub {
+  margin-top: 3px;
+  font-size: 11.5px;
+  color: var(--lp-muted);
+}
+
+.laporan-top-list {
+  margin: 0;
+  padding-left: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  font-size: 13px;
+}
+
+.laporan-top-list li::marker {
+  color: var(--lp-muted);
+  font-weight: 700;
+}
+
+.laporan-top-list li {
+  padding-left: 2px;
+}
+
+.laporan-top-name {
+  display: inline;
+}
+
+.laporan-top-val {
+  float: right;
+  margin-left: 8px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.laporan-empty-small {
+  padding: 24px 8px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--lp-muted);
+}
+
+/* ── TABEL DETAIL ── */
+.laporan-table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--lp-border);
+  border-radius: 10px;
+}
+
+.laporan-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.laporan-table th,
+.laporan-table td {
+  padding: 10px 12px;
+  text-align: left;
+  border-bottom: 1px solid var(--lp-border);
+  vertical-align: top;
+}
+
+.laporan-table thead th {
+  background: var(--lp-surface-2);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--lp-muted);
+  white-space: nowrap;
+}
+
+.laporan-table tfoot td {
+  font-weight: 700;
+  background: var(--lp-surface-2);
+  border-bottom: 0;
+}
+
+.laporan-table .is-num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.laporan-table .is-nowrap {
+  white-space: nowrap;
+}
+
+.laporan-td-produk {
+  min-width: 220px;
+  color: var(--lp-muted);
+}
+
+.laporan-dummy-tag {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  border: 1px dashed var(--lp-border-strong);
+  font-size: 10.5px;
+  color: var(--lp-muted);
+}
+
+.laporan-status {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.laporan-status.is-paid {
+  background: var(--lp-paid-bg);
+  color: var(--lp-paid);
+}
+
+.laporan-status.is-unpaid {
+  background: var(--lp-unpaid-bg);
+  color: var(--lp-unpaid);
+}
+
+.laporan-print-only-row {
+  display: none;
+}
+
+.laporan-pager {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  font-size: 13px;
+  color: var(--lp-muted);
+}
+
+.laporan-print-head {
+  display: none;
+}
+
+/* ─────────────────────────────────────────────────────────────
+   CETAK — hanya isi laporan, latar putih, semua baris detail
+   ───────────────────────────────────────────────────────────── */
+@media print {
+  @page {
+    size: A4;
+    margin: 14mm;
+  }
+
+  html,
+  body,
+  .figma-admin-page {
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+
+  .figma-admin-header,
+  .admin-mobile-bar,
+  .admin-sidebar,
+  .admin-workspace-head,
+  .admin-db-feedback,
+  .figma-global-toast,
+  .laporan-noprint {
+    display: none !important;
+  }
+
+  .figma-admin-page {
+    padding: 0 !important;
+  }
+
+  .figma-admin-container,
+  .admin-shell {
+    display: block !important;
+    max-width: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  .laporan {
+    --lp-surface: #ffffff;
+    --lp-surface-2: #f3f4f6;
+    --lp-border: #d1d5db;
+    --lp-border-strong: #9ca3af;
+    --lp-text: #000000;
+    --lp-muted: #374151;
+    --lp-accent: #1e1b4b;
+    --lp-bar: #4338ca;
+    --lp-grid: #e5e7eb;
+    --lp-paid-bg: transparent;
+    --lp-paid: #000000;
+    --lp-unpaid-bg: transparent;
+    --lp-unpaid: #000000;
+  }
+
+  .laporan .figma-admin-panel {
+    background: #ffffff !important;
+    border-color: #d1d5db !important;
+    break-inside: avoid;
+  }
+
+  .laporan-print-head {
+    display: block;
+    border-bottom: 2px solid #000;
+    padding-bottom: 8px;
+  }
+
+  .laporan-print-head h1 {
+    font-family: 'Unbounded', sans-serif;
+    font-size: 18px;
+    margin: 0 0 6px;
+  }
+
+  .laporan-print-head p {
+    margin: 2px 0;
+    font-size: 12px;
+  }
+
+  .laporan-print-only-row {
+    display: table-row;
+  }
+
+  .laporan-body.is-loading {
+    opacity: 1;
+  }
+
+  .laporan-kpis {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .laporan-kpi.is-main {
+    grid-column: auto;
+  }
+
+  .laporan-kpi {
+    padding: 10px 12px;
+  }
+
+  .laporan-kpi strong,
+  .laporan-kpi.is-main strong {
+    font-size: 14px;
+  }
+
+  .laporan-grid-3 {
+    grid-template-columns: repeat(3, 1fr);
+  }
+
+  .laporan-table-wrap {
+    overflow: visible;
+  }
+
+  .laporan-table {
+    font-size: 10.5px;
+  }
+
+  .laporan-table th,
+  .laporan-table td {
+    padding: 5px 6px;
+  }
+
+  .laporan-table tr {
+    break-inside: avoid;
+  }
+
+  * {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}
+
+/* ─────────────────────────────────────────────────────────────
+   Keterangan tambahan agar laporan mudah dipahami
+   ───────────────────────────────────────────────────────────── */
+.laporan-kpi small {
+  font-size: 12px;
+  color: var(--lp-muted);
+  line-height: 1.35;
+}
+
+/* Judul kartu + keterangan satu baris di bawahnya, rapat */
+.laporan-card > .laporan-card-title + .laporan-card-sub {
+  margin-top: -10px;
+}
+
+.laporan-status {
+  white-space: nowrap;
+}
+
+.laporan-dummy-tag {
+  vertical-align: 1px;
+}
+
+@media print {
+  .laporan-kpi small {
+    font-size: 9px;
+  }
+}
+
+/* ─────────────────────────────────────────────────────────────
+   Zoom grafik: atur lebar tampilan & geser rentang
+   ───────────────────────────────────────────────────────────── */
+.laporan-zoom {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--lp-border);
+}
+
+.laporan-zoom-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.laporan-zoom-label {
+  width: 110px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--lp-muted);
+}
+
+.laporan-zoom-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  border: 1px solid var(--lp-border-strong);
+  background: var(--lp-surface-2);
+  color: var(--lp-text);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.laporan-zoom-btn:hover:not(:disabled) {
+  border-color: var(--lp-accent);
+}
+
+.laporan-zoom-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.laporan-zoom-range {
+  flex: 1 1 200px;
+  min-width: 120px;
+  max-width: 420px;
+  accent-color: var(--lp-bar);
+  cursor: pointer;
+}
+
+.laporan-zoom-count {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--lp-text);
+  font-variant-numeric: tabular-nums;
+  min-width: 110px;
+}
+
+@media (max-width: 520px) {
+  .laporan-zoom-label {
+    width: 100%;
+  }
+}
+
+/* ─────────────────────────────────────────────────────────────
+   Laporan Toko (stok, batch, piutang, buyer) & tabel tambahan
+   ───────────────────────────────────────────────────────────── */
+.laporan {
+  --lp-good: #4ade80;
+  --lp-warn: #fbbf24;
+  --lp-bad: #f87171;
+}
+
+[data-theme='light'] .laporan {
+  --lp-good: #15803d;
+  --lp-warn: #b45309;
+  --lp-bad: #dc2626;
+}
+
+.toko-tabs {
+  max-width: 680px;
+}
+
+.toko-kpis-3 {
+  grid-template-columns: 1.5fr repeat(2, minmax(0, 1fr));
+}
+
+.toko-kpis-4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+@media (max-width: 900px) {
+  .toko-kpis-3,
+  .toko-kpis-4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.toko-text-good { color: var(--lp-good); }
+.toko-text-warn { color: var(--lp-warn); }
+.toko-text-bad { color: var(--lp-bad); }
+
+.toko-small {
+  font-size: 11.5px;
+  color: var(--lp-muted);
+}
+
+.toko-block {
+  display: block;
+}
+
+.toko-bar {
+  height: 7px;
+  border-radius: 4px;
+  background: var(--lp-grid);
+  overflow: hidden;
+  margin-bottom: 3px;
+}
+
+.toko-bar-fill {
+  height: 100%;
+  border-radius: 4px;
+  background: var(--lp-bar);
+}
+
+.toko-bar-fill.is-good { background: var(--lp-good); }
+.toko-bar-fill.is-warn { background: var(--lp-warn); }
+.toko-bar-fill.is-bad { background: var(--lp-bad); }
+.toko-bar-fill.is-muted { background: var(--lp-border-strong); }
+
+.toko-badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  border: 1px solid currentColor;
+}
+
+.toko-badge.is-good { color: var(--lp-good); }
+.toko-badge.is-warn { color: var(--lp-warn); }
+.toko-badge.is-bad { color: var(--lp-bad); }
+.toko-badge.is-muted { color: var(--lp-muted); border-style: dashed; }
+
+.toko-badge-inline {
+  margin-left: 6px;
+  font-size: 10px;
+}
+
+.laporan-card.is-loading {
+  opacity: 0.55;
+}
+
+/* Tabel rincian per periode & per idol di Laporan Penjualan */
+.laporan-growth.is-up { color: var(--lp-good); font-weight: 700; }
+.laporan-growth.is-down { color: var(--lp-bad); font-weight: 700; }
+
+.laporan-rank {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--lp-surface-2);
+  border: 1px solid var(--lp-border-strong);
+  font-size: 11.5px;
+  font-weight: 800;
+}
+
+@media print {
+  .laporan {
+    --lp-good: #000;
+    --lp-warn: #000;
+    --lp-bad: #000;
+  }
+  .toko-kpis-3,
+  .toko-kpis-4 {
+    grid-template-columns: repeat(4, 1fr);
+  }
+}

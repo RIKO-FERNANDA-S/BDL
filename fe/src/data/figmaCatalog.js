@@ -12,9 +12,72 @@ import seunghoImg from '../assets/members/seungho.jpg'
 import kenshinImg from '../assets/members/kenshin.jpg'
 import kyoungbaeImg from '../assets/members/kyoungbae.jpg'
 
+// Foto BLACKPINK & Hearts2Hearts dari Wikimedia Commons (lisensi Creative Commons).
+// Atribusi lengkap (pembuat, lisensi, sumber): src/assets/members/CREDITS.md
+import jisooImg from '../assets/members/jisoo.png'
+import jennieImg from '../assets/members/jennie.jpg'
+import roseImg from '../assets/members/rose.jpg'
+import lisaImg from '../assets/members/lisa.jpg'
+import jiwooImg from '../assets/members/jiwoo.jpg'
+import carmenImg from '../assets/members/carmen.jpg'
+import yuhaImg from '../assets/members/yuha.jpg'
+import stellaImg from '../assets/members/stella.jpg'
+import juunImg from '../assets/members/juun.jpg'
+import anaImg from '../assets/members/ana.jpg'
+import ianImg from '../assets/members/ian.jpg'
+import yeonImg from '../assets/members/yeon.jpg'
+
+// Teks atribusi singkat (ditampilkan sebagai tooltip foto di katalog)
+const KPOPIT = 'Foto: K-POPIT 케이팝잇 TV10 · CC BY 3.0 · Wikimedia Commons'
+const FOTO_KREDIT = {
+  JISOO: 'Foto: 티비텐 TV10 · CC BY 4.0 · Wikimedia Commons',
+  JENNIE: 'Foto: D4cgrapher · CC BY-SA 4.0 · Wikimedia Commons',
+  'ROSÉ': 'Foto: TV10 · CC BY 3.0 · Wikimedia Commons',
+  LISA: 'Foto: 티비텐 · CC BY 3.0 · Wikimedia Commons',
+}
+
 // Grup default
 export const DEFAULT_GROUPS = [
   { id: 'cye', name: 'CYE', fullName: 'Close Your Eyes' },
+  { id: 'blackpink', name: 'BLACKPINK', fullName: 'BLACKPINK' },
+  { id: 'hearts2hearts', name: 'Hearts2Hearts', fullName: 'Hearts2Hearts' },
+]
+
+// Membuat kartu katalog. `edition` harus sama dengan nama produk di database
+// ("NAMA - edition"), lihat be/sql/band_baru.sql.
+const kartu = (id, name, group, edition, status, slots, price, image, gradient) => ({
+  id,
+  name,
+  group,
+  edition,
+  status,
+  slots: status === 'Pre-Order' ? 99 : slots,
+  stock: status === 'Pre-Order' ? 99 : slots,
+  price,
+  image,
+  gradient,
+  // Foto potret: fokuskan ke bagian atas supaya wajah tidak terpotong di kotak kartu
+  imagePosition: 'center 15%',
+  imageCredit: FOTO_KREDIT[name] || KPOPIT,
+})
+
+const BP_GRADIENT = 'linear-gradient(180deg, #0d0d0f 0%, #f7a7c1 100%)'
+const H2H_GRADIENT = 'linear-gradient(180deg, #1b1440 0%, #c9b6ff 100%)'
+
+// 4 member BLACKPINK & 8 member Hearts2Hearts
+const BAND_BARU_CARDS = [
+  kartu(301, 'JISOO', 'BLACKPINK', 'Photocard Album Ver. A (BORN PINK)', 'Ready Stock', 8, 25000, jisooImg, BP_GRADIENT),
+  kartu(302, 'JENNIE', 'BLACKPINK', 'Photocard Album Ver. A (BORN PINK)', 'Ready Stock', 6, 25000, jennieImg, BP_GRADIENT),
+  kartu(303, 'ROSÉ', 'BLACKPINK', 'Photocard Album Ver. B (BORN PINK)', 'Pre-Order', 0, 25000, roseImg, BP_GRADIENT),
+  kartu(304, 'LISA', 'BLACKPINK', 'Photocard Album Ver. B (BORN PINK)', 'Ready Stock', 5, 25000, lisaImg, BP_GRADIENT),
+  kartu(401, 'JIWOO', 'Hearts2Hearts', 'Photocard Album Ver. A (The Chase)', 'Ready Stock', 10, 22000, jiwooImg, H2H_GRADIENT),
+  kartu(402, 'CARMEN', 'Hearts2Hearts', 'Photocard Album Ver. A (The Chase)', 'Pre-Order', 0, 22000, carmenImg, H2H_GRADIENT),
+  kartu(403, 'YUHA', 'Hearts2Hearts', 'Photocard Album Ver. A (The Chase)', 'Ready Stock', 7, 22000, yuhaImg, H2H_GRADIENT),
+  kartu(404, 'STELLA', 'Hearts2Hearts', 'Photocard Album Ver. A (The Chase)', 'Ready Stock', 9, 22000, stellaImg, H2H_GRADIENT),
+  kartu(405, 'JUUN', 'Hearts2Hearts', 'Photocard Album Ver. B (The Chase)', 'Pre-Order', 0, 22000, juunImg, H2H_GRADIENT),
+  kartu(406, 'A-NA', 'Hearts2Hearts', 'Photocard Album Ver. B (The Chase)', 'Ready Stock', 6, 22000, anaImg, H2H_GRADIENT),
+  kartu(407, 'IAN', 'Hearts2Hearts', 'Photocard Album Ver. B (The Chase)', 'Ready Stock', 8, 22000, ianImg, H2H_GRADIENT),
+  kartu(408, 'YE-ON', 'Hearts2Hearts', 'Photocard Album Ver. B (The Chase)', 'Pre-Order', 0, 22000, yeonImg, H2H_GRADIENT),
 ]
 
 // 7 Photocard Close Your Eyes (CYE)
@@ -111,4 +174,6 @@ export const FIGMA_CATALOG_CARDS = [
     image: kyoungbaeImg,
     gradient: 'linear-gradient(180deg, #7d58d0 0%, #93acd7 100%)',
   },
+  // 8–19. BLACKPINK & Hearts2Hearts
+  ...BAND_BARU_CARDS,
 ]

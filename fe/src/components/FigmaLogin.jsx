@@ -3,25 +3,7 @@ import { Link, useNavigate, useLocation } from 'react-router-dom'
 import { useApp } from '../context/AppContext'
 import ThemeToggle from './ThemeToggle'
 import './FigmaAuth.css'
-
-// Foto member tampak depan (Close Your Eyes / CYE - internet asset)
-import minwookImg from '../assets/members/minwook.jpg'
-import jingxiangImg from '../assets/members/jingxiang.jpg'
-import yeojunImg from '../assets/members/yeojun.jpg'
-
-// Asset gambar body belakang kartu (Warna gradasi aurora murni tanpa teks)
-import cardBackYuna from '../assets/figma/card-bg-yuna.png'
-import cardBackKair from '../assets/figma/card-bg-kair.png'
-import cardBackMira from '../assets/figma/card-bg-mira.png'
-
-// 4-pointed sparkle icon
-function SparkleIcon() {
-  return (
-    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style={{ width: 18, height: 18 }}>
-      <path d="M12 0L14.59 9.41L24 12L14.59 14.59L12 24L9.41 14.59L0 12L9.41 9.41L12 0Z" />
-    </svg>
-  )
-}
+import FigmaAuthDecorCards from './FigmaAuthDecorCards'
 
 export default function FigmaLogin() {
   const navigate = useNavigate()
@@ -39,15 +21,9 @@ export default function FigmaLogin() {
       setEmail(location.state.registeredEmail)
     }
     if (location.state?.notice) {
-      setMessage({ type: 'success', text: location.state.notice })
+      setMessage({ type: location.state.noticeType === 'error' ? 'error' : 'success', text: location.state.notice })
     }
   }, [location.state])
-
-  // State Flipcard untuk 3 kartu dekoratif di background
-  const [flippedCards, setFlippedCards] = useState({})
-  const toggleCardFlip = (key) => {
-    setFlippedCards((prev) => ({ ...prev, [key]: !prev[key] }))
-  }
 
   const performAdminLogin = () => {
     if (!ADMIN_CREDENTIALS || isLoading) return
@@ -121,9 +97,14 @@ export default function FigmaLogin() {
     setTimeout(() => {
       sessionStorage.removeItem('closerz_admin_logged_in')
       login(cleanEmail)
-      setMessage({ type: 'success', text: 'Berhasil login! Mengalihkan ke beranda...' })
+      const backTo = location.state?.redirectTo
+      setMessage({
+        type: 'success',
+        text: backTo ? 'Berhasil login! Mengembalikan Anda ke katalog...' : 'Berhasil login! Mengalihkan ke beranda...',
+      })
       setTimeout(() => {
-        navigate('/landing')
+        // Kembali ke halaman asal (mis. katalog) bila login diminta saat menambah ke keranjang
+        navigate(backTo || '/landing', backTo ? { state: { scrollTo: location.state?.redirectScrollTo } } : undefined)
       }, 700)
     }, 400)
   }
@@ -203,104 +184,8 @@ export default function FigmaLogin() {
           3. MAIN BODY & CENTER MODAL (Node 1:175 & 1:206)
           ───────────────────────────────────────────────────────────── */}
       <main className="figma-auth-body">
-        {/* 3 Floating Flipcards di background sesuai posisi Figma Asli */}
-        <div className="figma-auth-cards-decor" data-node-id="1:176" aria-hidden="true">
-          {/* Card 1: Kiri (MINWOOK / CYE-01) */}
-          <div
-            className={`figma-decor-card card-kair ${flippedCards.kair ? 'is-flipped' : ''}`}
-            onClick={() => toggleCardFlip('kair')}
-            title="Klik untuk flip photocard"
-            role="button"
-            tabIndex={0}
-          >
-            <div className="figma-decor-card-inner">
-              {/* Tampak Depan: Foto Member CYE Full-Bleed */}
-              <div className="figma-decor-card-face figma-decor-card-front">
-                <img src={minwookImg} alt="MINWOOK" className="figma-decor-card-img" />
-                <div className="figma-decor-card-overlay" />
-                <div className="figma-decor-card-foil" />
-                <div className="figma-decor-card-header">
-                  <span className="figma-decor-card-num">01</span>
-                  <span className="figma-decor-card-star"><SparkleIcon /></span>
-                </div>
-                <div className="figma-card-footer">
-                  <div className="figma-card-name">MINWOOK</div>
-                  <div className="figma-card-group">CYE</div>
-                </div>
-              </div>
-
-              {/* Body Belakang: Asset Gradasi Warna Aurora Murni Tanpa Teks */}
-              <div className="figma-decor-card-face figma-decor-card-back">
-                <img src={cardBackKair} alt="" className="figma-decor-card-back-asset" />
-                <div className="figma-decor-card-foil" />
-              </div>
-            </div>
-          </div>
-
-          {/* Card 2: Kanan Atas (JINGXIANG / CYE-02) */}
-          <div
-            className={`figma-decor-card card-yuna ${flippedCards.yuna ? 'is-flipped' : ''}`}
-            onClick={() => toggleCardFlip('yuna')}
-            title="Klik untuk flip photocard"
-            role="button"
-            tabIndex={0}
-          >
-            <div className="figma-decor-card-inner">
-              {/* Tampak Depan: Foto Member CYE Full-Bleed */}
-              <div className="figma-decor-card-face figma-decor-card-front">
-                <img src={jingxiangImg} alt="JINGXIANG" className="figma-decor-card-img" />
-                <div className="figma-decor-card-overlay" />
-                <div className="figma-decor-card-foil" />
-                <div className="figma-decor-card-header">
-                  <span className="figma-decor-card-num">02</span>
-                  <span className="figma-decor-card-star"><SparkleIcon /></span>
-                </div>
-                <div className="figma-card-footer">
-                  <div className="figma-card-name">JINGXIANG</div>
-                  <div className="figma-card-group">CYE</div>
-                </div>
-              </div>
-
-              {/* Body Belakang: Asset Gradasi Warna Aurora Murni Tanpa Teks */}
-              <div className="figma-decor-card-face figma-decor-card-back">
-                <img src={cardBackYuna} alt="" className="figma-decor-card-back-asset" />
-                <div className="figma-decor-card-foil" />
-              </div>
-            </div>
-          </div>
-
-          {/* Card 3: Kanan Bawah (YEOJUN / CYE-03) */}
-          <div
-            className={`figma-decor-card card-mira ${flippedCards.mira ? 'is-flipped' : ''}`}
-            onClick={() => toggleCardFlip('mira')}
-            title="Klik untuk flip photocard"
-            role="button"
-            tabIndex={0}
-          >
-            <div className="figma-decor-card-inner">
-              {/* Tampak Depan: Foto Member CYE Full-Bleed */}
-              <div className="figma-decor-card-face figma-decor-card-front">
-                <img src={yeojunImg} alt="YEOJUN" className="figma-decor-card-img" />
-                <div className="figma-decor-card-overlay" />
-                <div className="figma-decor-card-foil" />
-                <div className="figma-decor-card-header">
-                  <span className="figma-decor-card-num">03</span>
-                  <span className="figma-decor-card-star"><SparkleIcon /></span>
-                </div>
-                <div className="figma-card-footer">
-                  <div className="figma-card-name">YEOJUN</div>
-                  <div className="figma-card-group">CYE</div>
-                </div>
-              </div>
-
-              {/* Body Belakang: Asset Gradasi Warna Aurora Murni Tanpa Teks */}
-              <div className="figma-decor-card-face figma-decor-card-back">
-                <img src={cardBackMira} alt="" className="figma-decor-card-back-asset" />
-                <div className="figma-decor-card-foil" />
-              </div>
-            </div>
-          </div>
-        </div>
+        {/* 3 flipcard dekoratif dari 3 band berbeda */}
+        <FigmaAuthDecorCards nodeId="1:176" />
 
         {/* Center Modal Container (Node 1:206) */}
         <section className="figma-auth-modal" data-node-id="1:206" data-name="tempat login signuup">

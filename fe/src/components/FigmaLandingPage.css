@@ -1245,7 +1245,7 @@
 .figma-card-slot {
   font-family: 'Figtree', sans-serif;
   font-weight: 700;
-  color: #ff8cc6;
+  color: #ffffff;
   margin: 0;
   white-space: nowrap;
   flex-shrink: 0;
@@ -2078,8 +2078,9 @@
   color: #475569;
 }
 
+/* Kartu mode terang berlatar putih: teks stok pakai warna gelap agar terbaca */
 [data-theme='light'] .figma-card-slot {
-  color: #be185d;
+  color: #120e24;
 }
 
 [data-theme='light'] .figma-card-slot.is-po {

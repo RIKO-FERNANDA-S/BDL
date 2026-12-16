@@ -2,6 +2,9 @@ import { useState, useRef, useEffect } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useApp } from '../context/AppContext'
 import ThemeToggle from './ThemeToggle'
+import FigmaLaporan from './FigmaLaporan'
+import FigmaLaporanToko from './FigmaLaporanToko'
+import { fetchLaporanOpsi } from '../services/api'
 import './FigmaAdmin.css'
 
 const ACTIVITY_META = {
@@ -13,7 +16,7 @@ const ACTIVITY_META = {
   catalog: {
     eyebrow: 'Manajemen Katalog',
     title: 'Daftar Photocard',
-    desc: 'Geser baris atau gunakan panah untuk mengatur urutan katalog. Klik Edit untuk mengubah status dan kuota slot.',
+    desc: 'Geser baris atau gunakan panah untuk mengatur urutan katalog. Klik Edit untuk mengubah status dan jumlah stok.',
   },
   create: {
     eyebrow: 'Input Katalog',
@@ -23,7 +26,7 @@ const ACTIVITY_META = {
   'db-products': {
     eyebrow: 'Database Supabase',
     title: 'Kelola Produk (CRUD)',
-    desc: 'Tambah, cari, perbarui harga/nama, dan hapus data pada tabel produk di Supabase PostgreSQL.',
+    desc: 'Tambah, cari, dan perbarui produk di Supabase: nama, harga, stok awal (kuota slot), serta band & member-nya.',
   },
   'db-batches': {
     eyebrow: 'Database Supabase',
@@ -39,6 +42,16 @@ const ACTIVITY_META = {
     eyebrow: 'Database Supabase',
     title: 'Kelola Pesanan (CRUD)',
     desc: 'Pantau pesanan masuk, perbarui status pembayaran PAID/UNPAID, metode bayar, dan buat pesanan baru.',
+  },
+  'db-laporan-toko': {
+    eyebrow: 'Database Supabase',
+    title: 'Laporan Toko',
+    desc: 'Pantau stok yang hampir habis, rekap uang per batch, daftar pembeli yang belum lunas, dan pembeli paling setia.',
+  },
+  'db-laporan': {
+    eyebrow: 'Database Supabase',
+    title: 'Laporan Penjualan',
+    desc: 'Lihat hasil penjualan per hari, bulan, atau tahun. Pilih periodenya, saring per band atau member bila perlu, lalu cetak atau unduh sebagai file Excel.',
   },
 }
 
@@ -95,6 +108,24 @@ function SidebarIcon({ id }) {
           <path d="M16 3.13a4 4 0 0 1 0 7.75" />
         </svg>
       )
+    case 'db-laporan-toko':
+      return (
+        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <rect x="3" y="4" width="18" height="17" rx="2" />
+          <path d="M8 2v4" />
+          <path d="M16 2v4" />
+          <path d="m8 14 3 3 5-6" />
+        </svg>
+      )
+    case 'db-laporan':
+      return (
+        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M3 3v18h18" />
+          <rect x="7" y="12" width="3" height="5" rx="0.5" />
+          <rect x="12" y="8" width="3" height="9" rx="0.5" />
+          <rect x="17" y="5" width="3" height="12" rx="0.5" />
+        </svg>
+      )
     default:
       return (
         <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -105,6 +136,40 @@ function SidebarIcon({ id }) {
         </svg>
       )
   }
+}
+
+// ── Pilihan band/member produk ──
+// ''      → otomatis: database menebak dari nama produk ("MINWOOK - ..." → CYE · MINWOOK)
+// 'm:ID'  → member tertentu (band otomatis mengikuti member)
+// 'b:ID'  → barang grup/set milik band tertentu (tanpa member)
+function idolValueOf(prod) {
+  if (prod?.member_id) return `m:${prod.member_id}`
+  if (prod?.band_id) return `b:${prod.band_id}`
+  return ''
+}
+
+function idolPayload(value) {
+  if (value?.startsWith('m:')) return { member_id: Number(value.slice(2)), band_id: null }
+  if (value?.startsWith('b:')) return { band_id: Number(value.slice(2)), member_id: null }
+  return { band_id: null, member_id: null }
+}
+
+function ProdukIdolSelect({ bands, value, onChange, ariaLabel }) {
+  return (
+    <select className="admin-db-select admin-idol-select" value={value} onChange={(e) => onChange(e.target.value)} aria-label={ariaLabel}>
+      <option value="">Otomatis dari nama</option>
+      {bands.map((b) => (
+        <optgroup key={b.band_id} label={b.nama_band}>
+          {b.members.map((m) => (
+            <option key={m.member_id} value={`m:${m.member_id}`}>
+              {m.nama_member} · {b.nama_band}
+            </option>
+          ))}
+          <option value={`b:${b.band_id}`}>Set grup · {b.nama_band}</option>
+        </optgroup>
+      ))}
+    </select>
+  )
 }
 
 function formatBatchLabel(noBatch) {
@@ -200,7 +265,17 @@ export default function FigmaAdmin() {
   const [prodSearch, setProdSearch] = useState('')
   const [newProdName, setNewProdName] = useState('')
   const [newProdPrice, setNewProdPrice] = useState('15000')
+  const [newProdStok, setNewProdStok] = useState('10')
+  const [newProdIdol, setNewProdIdol] = useState('')
   const [prodDrafts, setProdDrafts] = useState({})
+
+  // Daftar band & member untuk pilihan di form produk
+  const [bandOptions, setBandOptions] = useState([])
+  useEffect(() => {
+    fetchLaporanOpsi()
+      .then((res) => setBandOptions(Array.isArray(res?.bands) ? res.bands : []))
+      .catch(() => setBandOptions([]))
+  }, [])
 
   // Batch CRUD state
   const [batchSearch, setBatchSearch] = useState('')
@@ -269,13 +344,19 @@ export default function FigmaAdmin() {
     if (!newProdName.trim()) return
     setBusyKey('prod-create')
     try {
-      await createDbProduct({
+      const res = await createDbProduct({
         nama_barang: newProdName.trim(),
         harga: Number(newProdPrice) || 0,
+        stok_awal: Math.max(0, parseInt(newProdStok, 10) || 0),
+        ...idolPayload(newProdIdol),
       })
-      showDbFeedback('success', `Produk "${newProdName.trim()}" berhasil ditambahkan ke Supabase.`)
+      const p = res?.product || res || {}
+      const idolInfo = p.nama_band ? ` (${p.nama_band} · ${p.nama_member || 'Set grup'})` : ' (belum terhubung ke band)'
+      showDbFeedback('success', `Produk "${newProdName.trim()}" berhasil ditambahkan ke Supabase${idolInfo}.`)
       setNewProdName('')
       setNewProdPrice('15000')
+      setNewProdStok('10')
+      setNewProdIdol('')
     } catch (err) {
       showDbFeedback('error', err?.message || 'Gagal menambah produk')
     } finally {
@@ -290,6 +371,15 @@ export default function FigmaAdmin() {
       await updateDbProduct(prod.product_id, {
         nama_barang: draft.nama_barang !== undefined ? draft.nama_barang : prod.nama_barang,
         harga: draft.harga !== undefined ? Number(draft.harga) : Number(prod.harga),
+        stok_awal:
+          draft.stok_awal !== undefined ? Math.max(0, parseInt(draft.stok_awal, 10) || 0) : Number(prod.stok_awal || 0),
+        // Band/member hanya dikirim bila admin mengubah pilihannya
+        ...(draft.idol !== undefined ? idolPayload(draft.idol) : {}),
+      })
+      setProdDrafts((prev) => {
+        const next = { ...prev }
+        delete next[prod.product_id]
+        return next
       })
       showDbFeedback('success', `Produk #${prod.product_id} berhasil diperbarui.`)
     } catch (err) {
@@ -785,6 +875,8 @@ export default function FigmaAdmin() {
         { id: 'db-batches', label: 'Batch PO', count: dbInfo?.counts?.batch ?? batches.length },
         { id: 'db-buyers', label: 'Buyer', count: dbInfo?.counts?.buyer ?? backendBuyers.length },
         { id: 'db-orders', label: 'Pesanan', count: dbInfo?.counts?.pesanan ?? backendOrders.length },
+        { id: 'db-laporan', label: 'Laporan Penjualan', count: null },
+        { id: 'db-laporan-toko', label: 'Laporan Toko', count: null },
       ],
     },
   ]
@@ -1027,12 +1119,12 @@ export default function FigmaAdmin() {
                       type="button"
                       className="figma-admin-reset-btn"
                       onClick={() => {
-                        if (window.confirm('Reset semua grup dan photocard kembali ke 7 member default Close Your Eyes (CYE)?')) {
+                        if (window.confirm('Reset semua grup dan photocard kembali ke katalog bawaan (CYE, BLACKPINK, Hearts2Hearts)?')) {
                           resetToDefault()
                         }
                       }}
                     >
-                      Reset Default CYE
+                      Reset Katalog Bawaan
                     </button>
                   </>
                 )}
@@ -1045,7 +1137,7 @@ export default function FigmaAdmin() {
                     Lihat Daftar Photocard
                   </button>
                 )}
-                {activeActivity.startsWith('db-') && (
+                {activeActivity.startsWith('db-') && !activeActivity.startsWith('db-laporan') && (
                   <button
                     type="button"
                     className="figma-admin-btn-secondary"
@@ -1119,7 +1211,7 @@ export default function FigmaAdmin() {
                   <div className="admin-activity-cards-grid">
                     <div className="admin-activity-card">
                       <h3>Daftar Photocard</h3>
-                      <p>Ubah urutan tampilan kartu, edit harga, status Ready Stock / Pre-Order, dan kuota slot.</p>
+                      <p>Ubah urutan tampilan kartu, edit harga, status Ready Stock / Pre-Order, dan jumlah stok.</p>
                       <button type="button" className="figma-admin-btn-primary" onClick={() => selectActivity('catalog')}>
                         Buka Daftar Photocard
                       </button>
@@ -1177,14 +1269,14 @@ export default function FigmaAdmin() {
                     <div className="th-cell th-card">Photocard</div>
                     <div className="th-cell th-status">Status</div>
                     <div className="th-cell th-price">Harga</div>
-                    <div className="th-cell th-slot">Slot</div>
+                    <div className="th-cell th-slot">Stok</div>
                     <div className="th-cell th-actions">Aksi</div>
                   </div>
 
                   <div className="admin-cards-list">
                     {catalogCards.length === 0 ? (
                       <div className="admin-table-empty">
-                        Belum ada photocard di katalog. Buka menu Tambah Grup & Kartu atau klik Reset Default CYE.
+                        Belum ada photocard di katalog. Buka menu Tambah Grup & Kartu atau klik Reset Katalog Bawaan.
                       </div>
                     ) : (
                       catalogCards.map((card, index) => {
@@ -1266,7 +1358,7 @@ export default function FigmaAdmin() {
                                   <span className="mobile-meta-price">Rp{(card.price || 0).toLocaleString('id-ID')}</span>
                                   <span className="mobile-meta-sep">·</span>
                                   <span className={`mobile-meta-slot ${currentSlots === 0 ? 'is-empty' : ''}`}>
-                                    {currentSlots} slot
+                                    Stok {currentSlots}
                                   </span>
                                 </div>
                               </div>
@@ -1285,7 +1377,7 @@ export default function FigmaAdmin() {
 
                             <div className="admin-cell-slot">
                               <span className={`slot-count-pill ${currentSlots === 0 ? 'is-empty' : ''}`}>
-                                {currentSlots} slot
+                                Stok {currentSlots}
                               </span>
                             </div>
 
@@ -1294,7 +1386,7 @@ export default function FigmaAdmin() {
                                 type="button"
                                 className="admin-edit-btn"
                                 onClick={() => handleOpenEdit(card)}
-                                title="Edit status kartu dan tambah/kurangkan slot"
+                                title="Edit status kartu dan tambah/kurangi stok"
                               >
                                 <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                                   <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
@@ -1441,8 +1533,8 @@ export default function FigmaAdmin() {
                       </div>
                       <div className="status-helper-text">
                         {cardStatus === 'Ready Stock'
-                          ? 'Di katalog akan tampil teks "Sisa X slot".'
-                          : 'Di katalog hanya akan tampil "Pre-Order" tanpa teks "sisa slot".'}
+                          ? 'Di katalog akan tampil teks "Sisa stok X".'
+                          : 'Di katalog hanya akan tampil "Pre-Order" tanpa teks "sisa stok".'}
                       </div>
                     </div>
 
@@ -1488,7 +1580,7 @@ export default function FigmaAdmin() {
                     <div className="form-row-2">
                       <div className="form-group">
                         <label htmlFor="cardSlots">
-                          {cardStatus === 'Ready Stock' ? 'Sisa Slot Kartu' : 'Kuota Slot PO'}
+                          {cardStatus === 'Ready Stock' ? 'Sisa Stok Kartu' : 'Kuota Stok PO'}
                         </label>
                         <input
                           id="cardSlots"
@@ -1573,8 +1665,26 @@ export default function FigmaAdmin() {
                       className="admin-db-input is-md"
                       placeholder="Harga"
                       aria-label="Harga produk baru"
+                      title="Harga (Rp)"
                       value={newProdPrice}
                       onChange={(e) => setNewProdPrice(e.target.value)}
+                    />
+                    <input
+                      type="number"
+                      min="0"
+                      step="1"
+                      className="admin-db-input is-sm"
+                      placeholder="Stok"
+                      aria-label="Stok awal produk baru"
+                      title="Stok awal (kuota slot)"
+                      value={newProdStok}
+                      onChange={(e) => setNewProdStok(e.target.value)}
+                    />
+                    <ProdukIdolSelect
+                      bands={bandOptions}
+                      value={newProdIdol}
+                      onChange={setNewProdIdol}
+                      ariaLabel="Band dan member produk baru"
                     />
                     <button type="submit" className="figma-admin-btn-primary" disabled={busyKey === 'prod-create'}>
                       {busyKey === 'prod-create' ? 'Menyimpan...' : '+ Tambah Produk'}
@@ -1620,11 +1730,19 @@ export default function FigmaAdmin() {
                       const draft = prodDrafts[p.product_id] || {}
                       const nameVal = draft.nama_barang !== undefined ? draft.nama_barang : p.nama_barang
                       const priceVal = draft.harga !== undefined ? draft.harga : Number(p.harga || 0)
+                      const stokVal = draft.stok_awal !== undefined ? draft.stok_awal : Number(p.stok_awal || 0)
+                      const idolVal = draft.idol !== undefined ? draft.idol : idolValueOf(p)
                       const isSaving = busyKey === `prod-save-${p.product_id}`
                       const isDeleting = busyKey === `prod-del-${p.product_id}`
                       return (
                         <div key={p.product_id} className="admin-db-row">
                           <span className="admin-db-id">#{p.product_id}</span>
+                          <span
+                            className={`admin-idol-tag ${p.nama_band ? '' : 'is-missing'}`}
+                            title="Band · member tersimpan di database"
+                          >
+                            {p.nama_band ? `${p.nama_band} · ${p.nama_member || 'Set grup'}` : 'Belum terhubung band'}
+                          </span>
                           <input
                             type="text"
                             className="admin-db-input is-grow"
@@ -1649,6 +1767,32 @@ export default function FigmaAdmin() {
                                 [p.product_id]: { ...prev[p.product_id], harga: e.target.value },
                               }))
                             }
+                          />
+                          <input
+                            type="number"
+                            min="0"
+                            step="1"
+                            className="admin-db-input is-sm"
+                            aria-label={`Stok awal produk ${p.product_id}`}
+                            title="Stok awal (kuota slot)"
+                            value={stokVal}
+                            onChange={(e) =>
+                              setProdDrafts((prev) => ({
+                                ...prev,
+                                [p.product_id]: { ...prev[p.product_id], stok_awal: e.target.value },
+                              }))
+                            }
+                          />
+                          <ProdukIdolSelect
+                            bands={bandOptions}
+                            value={idolVal}
+                            onChange={(v) =>
+                              setProdDrafts((prev) => ({
+                                ...prev,
+                                [p.product_id]: { ...prev[p.product_id], idol: v },
+                              }))
+                            }
+                            ariaLabel={`Band dan member produk ${p.product_id}`}
                           />
                           <button
                             type="button"
@@ -2053,6 +2197,9 @@ export default function FigmaAdmin() {
             )}
 
             {/* ── AKTIVITAS 7: DATABASE PESANAN ── */}
+            {activeActivity === 'db-laporan' && <FigmaLaporan />}
+            {activeActivity === 'db-laporan-toko' && <FigmaLaporanToko />}
+
             {activeActivity === 'db-orders' && (
               <section className="figma-admin-panel">
                 <div className="admin-db-toolbar admin-db-batch-toolbar">
@@ -2236,7 +2383,7 @@ export default function FigmaAdmin() {
                     onClick={() => setEditStatus('Ready Stock')}
                   >
                     <span className="status-dot is-ready" aria-hidden="true" />
-                    <span>Ready Stock (Slot Terbatas)</span>
+                    <span>Ready Stock (Stok Terbatas)</span>
                   </button>
                   <button
                     type="button"
@@ -2244,27 +2391,27 @@ export default function FigmaAdmin() {
                     onClick={() => setEditStatus('Pre-Order')}
                   >
                     <span className="status-dot is-po" aria-hidden="true" />
-                    <span>Pre-Order (Slot Fleksibel)</span>
+                    <span>Pre-Order (Stok Fleksibel)</span>
                   </button>
                 </div>
                 <div className="edit-status-desc">
                   {editStatus === 'Ready Stock'
-                    ? 'Pengunjung dapat melihat jumlah "Sisa X slot" dan berkurang otomatis saat di-checkout.'
-                    : 'Pengunjung melihat label "Pre-Order" tanpa batas kuota slot.'}
+                    ? 'Pengunjung dapat melihat jumlah "Sisa stok X" dan berkurang otomatis saat di-checkout.'
+                    : 'Pengunjung melihat label "Pre-Order" tanpa batas stok.'}
                 </div>
               </div>
 
               <div className="edit-form-group">
                 <label className="edit-form-label">
-                  Jumlah Sisa Slot Kartu {editStatus === 'Pre-Order' ? '(Cadangan saat beralih Ready Stock)' : '*'}
+                  Jumlah Sisa Stok Kartu {editStatus === 'Pre-Order' ? '(Cadangan saat beralih Ready Stock)' : '*'}
                 </label>
                 <div className="edit-slot-stepper">
                   <button
                     type="button"
                     className="slot-stepper-btn btn-minus"
                     onClick={() => handleAdjustEditSlot(-1)}
-                    title="Kurangi 1 slot"
-                    aria-label="Kurangi 1 slot"
+                    title="Kurangi 1 stok"
+                    aria-label="Kurangi 1 stok"
                   >
                     −
                   </button>
@@ -2279,8 +2426,8 @@ export default function FigmaAdmin() {
                     type="button"
                     className="slot-stepper-btn btn-plus"
                     onClick={() => handleAdjustEditSlot(1)}
-                    title="Tambah 1 slot"
-                    aria-label="Tambah 1 slot"
+                    title="Tambah 1 stok"
+                    aria-label="Tambah 1 stok"
                   >
                     +
                   </button>

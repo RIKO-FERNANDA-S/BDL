@@ -3160,3 +3160,43 @@
     width: 100%;
   }
 }
+
+/* ─────────────────────────────────────────────────────────────
+   Produk: stok awal & pilihan band/member
+   ───────────────────────────────────────────────────────────── */
+.admin-idol-select {
+  min-width: 170px;
+  max-width: 220px;
+  flex: 0 1 200px;
+}
+
+.admin-idol-tag {
+  display: inline-flex;
+  align-items: center;
+  min-height: 26px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid #3e2d4d;
+  background: #1d1426;
+  color: #c9b8ff;
+  font-size: 11.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.admin-idol-tag.is-missing {
+  color: #fbbf24;
+  border-style: dashed;
+}
+
+[data-theme='light'] .admin-idol-tag {
+  background: #eef2ff;
+  border-color: #c7d2fe;
+  color: #3730a3;
+}
+
+[data-theme='light'] .admin-idol-tag.is-missing {
+  color: #92400e;
+  background: #fffbeb;
+  border-color: #fcd34d;
+}

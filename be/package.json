@@ -7,7 +7,18 @@
   "scripts": {
     "start": "node server.js",
     "dev": "node --watch server.js",
-    "seed": "node seed.js"
+    "seed": "node seed.js",
+    "sql:laporan": "node run_sql.js sql/band_member.sql && node run_sql.js sql/skema_laporan_admin.sql && node run_sql.js sql/laporan_penjualan.sql && node run_sql.js sql/laporan_admin.sql",
+    "sql:dummy": "node run_sql.js sql/dummy_laporan_penjualan.sql",
+    "sql:hapus-dummy": "node run_sql.js sql/hapus_dummy_laporan_penjualan.sql",
+    "sql:dummy-buyer": "node run_sql.js sql/dummy_buyer.sql",
+    "sql:dummy-pesanan-buyer": "node run_sql.js sql/dummy_pesanan_buyer_baru.sql",
+    "sql:hapus-dummy-buyer": "node run_sql.js sql/hapus_dummy_buyer.sql",
+    "sql:band-baru": "node run_sql.js sql/band_baru.sql",
+    "sql:dummy-band-baru": "node run_sql.js sql/dummy_band_baru.sql",
+    "sql:dummy-stok": "node run_sql.js sql/dummy_stok_awal.sql",
+    "sql:dummy-batch": "node run_sql.js sql/dummy_batch_2026.sql",
+    "sql:hapus-dummy-batch": "node run_sql.js sql/hapus_dummy_batch.sql"
   },
   "dependencies": {
     "cors": "^2.8.5",
