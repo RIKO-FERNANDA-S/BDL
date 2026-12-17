@@ -7,13 +7,14 @@ Toko pre-order photocard K-Pop untuk tugas mata kuliah Basis Data.
 | `fe/` | Frontend **React 18 + Vite**: website toko dan panel admin. Di-deploy ke **Vercel**. |
 | `be/` | Backend **Node.js + Express** yang terhubung ke database **PostgreSQL di Supabase**. |
 | `be/sql/` | Semua skema tambahan, view, function, trigger, dan data contoh dalam bentuk file SQL. |
+| `docs/` | ERD database (`ERD.md` dan `erd.png`). |
 
 ---
 
 ## 1. Prasyarat
 
 - **Git**
-- **Node.js 18 atau lebih baru** (disarankan 20+) beserta `npm`
+- **Node.js 20 atau lebih baru** beserta `npm` (backend membutuhkan Node 20+)
 
 ```powershell
 node -v
@@ -51,19 +52,6 @@ PORT=8000
 ```
 
 `SUPABASE_POOLER_HOST` dipakai otomatis oleh `be/db.js` bila jaringan tidak mendukung IPv6.
-
-Untuk fitur **lupa password**, isi juga pengirim email dan alamat website (penjelasan lengkap ada di `be/.env.example`):
-
-```env
-APP_URL="http://localhost:5173"          # di server online: alamat Vercel
-SMTP_HOST="smtp.gmail.com"
-SMTP_PORT=465
-SMTP_USER="email-pengirim@gmail.com"
-SMTP_PASS="app-password-gmail"           # App Password, bukan password Gmail biasa
-EMAIL_FROM="GO Closerz <email-pengirim@gmail.com>"
-```
-
-Selama `SMTP_USER`/`SMTP_PASS` kosong, website tetap berjalan; hanya tombol lupa password yang menampilkan pesan "belum diaktifkan".
 
 Jalankan:
 
@@ -119,6 +107,10 @@ Buka `http://localhost:5173/`.
 
 ## 5. Deploy ke Vercel
 
+**Status saat ini:** frontend sudah online di Vercel. Backend belum online, sehingga website di Vercel memanggil `http://localhost:8000` dan fitur yang membutuhkan database (katalog, login, checkout, admin) hanya berfungsi di laptop yang sedang menjalankan backend. Langkah menaruh backend online ada di bagian *Backend di Vercel* di bawah.
+
+### Frontend
+
 Frontend otomatis ter-deploy ulang setiap kali ada push ke repository.
 
 - **Root Directory** project Vercel: `fe`
@@ -127,7 +119,27 @@ Frontend otomatis ter-deploy ulang setiap kali ada push ke repository.
 - `fe/vite.config.js` otomatis memakai alamat dasar `/` di Vercel dan saat `npm run dev`. Untuk build di luar Vercel, alamat dasarnya `/BDL/` (peninggalan GitHub Pages), kecuali `VITE_BASE_PATH` diisi, mis. `VITE_BASE_PATH=/`.
 - `fe/public/404.html` dan skrip kecil di `fe/index.html` adalah pengalih alamat untuk hosting statis seperti GitHub Pages. Di Vercel tidak berpengaruh, tetapi tetap disimpan.
 - **Environment Variable** di Vercel: `VITE_API_BASE_URL` = alamat backend yang bisa diakses dari internet. Bila tidak diisi, website memanggil `http://localhost:8000`, yang hanya berfungsi di laptop yang sedang menjalankan backend.
-- **Server backend online** perlu Node.js 20 ke atas, isi `.env` yang sama seperti di laptop (termasuk `APP_URL` = alamat Vercel dan pengaturan SMTP), dan versi `server.js` terbaru. Jalankan `npm run sql:akun` sekali bila database belum punya tabel akun.
+
+### Backend di Vercel
+
+Backend di-deploy sebagai project Vercel **kedua** dari repository yang sama. Vercel mengenali Express secara otomatis (`be/server.js` mengekspor `app`) dan menjalankannya sebagai satu Vercel Function.
+
+1. Vercel → **Add New → Project** → pilih repository ini. Bila repository tidak muncul (karena milik akun GitHub orang lain), **fork** dulu ke akun GitHub sendiri lalu import fork tersebut. Setiap ada perubahan di repository utama, klik **Sync fork** di GitHub agar backend ikut diperbarui.
+2. **Root Directory**: `be`. Framework Preset: **Express** (terdeteksi otomatis). Build command dan output dibiarkan kosong.
+3. **Environment Variables**, cukup lima ini (yang tebal berbeda dari `be/.env` di laptop):
+
+   | Nama | Nilai |
+   |---|---|
+   | `DATABASE_URL` | sama seperti di laptop |
+   | `SUPABASE_POOLER_HOST` | `aws-1-ap-southeast-1.pooler.supabase.com` |
+   | `SUPABASE_POOLER_PORT` | **`6543`** (mode transaksi, cocok untuk serverless) |
+   | `DB_MODE` | **`pooler`** (Vercel tidak bisa memakai koneksi IPv6 langsung) |
+   | `DB_POOL_MAX` | **`3`** |
+
+4. Deploy, lalu buka `https://<alamat-backend>.vercel.app/health`. Harus muncul `"status":"ok"` dan `"mode":"pooler-ipv4"`.
+5. Di project Vercel **frontend** (dilakukan pemilik project frontend): Settings → Environment Variables → `VITE_API_BASE_URL` = `https://<alamat-backend>.vercel.app` (tanpa `/` di akhir), lalu **Redeploy**.
+
+Catatan: batas percobaan login (rate limit) disimpan di memori, jadi di Vercel berlaku per instance server.
 
 ---
 
@@ -138,7 +150,7 @@ Frontend otomatis ter-deploy ulang setiap kali ada push ke repository.
 2. Daftar (password minimal 8 karakter) / login, tambahkan kartu ke keranjang, lalu checkout.
 3. Saat checkout, server mengambil harga dari database, mengecek sisa stok Ready Stock, dan menyimpan pesanan ke batch yang sedang aktif. Bila stok tidak cukup, pesanan ditolak.
 4. Riwayat pesanan ada di menu profil, dibaca dari database sehingga sama di HP maupun laptop.
-5. Lupa password: klik **FORGOT PASSWORD** di halaman login, isi email, lalu buka link reset di email (berlaku 30 menit, sekali pakai).
+5. **Lupa password belum aktif untuk sementara.** Tombol **FORGOT PASSWORD** menampilkan pesan "Fitur reset password lewat email belum diaktifkan. Hubungi admin GO Closerz." Untuk sementara, pembeli yang lupa password belum bisa menggantinya sendiri.
 
 ### Admin
 Login di `/login` dengan akun admin, lalu buka `/admin`. Akun admin tersimpan di tabel `akun` (peran `admin`) dan dibuat atau diganti password-nya dengan:
@@ -233,11 +245,20 @@ Backend versi awal (PHP + MySQL: `be/*.php` dan `be/database.sql`) tetap disimpa
 
 ---
 
-## 8. Troubleshooting
+## 8. Aset dan lisensi
+
+- Desain tampilan dibuat tim UI di Figma.
+- Foto artis memakai foto berlisensi bebas dari Wikimedia Commons (CC BY / CC BY-SA) dan hanya contoh isi katalog. Sumber, pembuat, dan lisensi tiap foto tercatat di `fe/src/assets/members/CREDITS.md` dan ditampilkan di halaman **/kredit** (tautan di footer website).
+- Font Figtree dan Unbounded memakai lisensi SIL Open Font License 1.1 (teks lisensi di `fe/src/assets/fonts/`).
+
+---
+
+## 9. Troubleshooting
 
 - **Admin menampilkan "Database tidak terhubung":** pastikan backend berjalan di port 8000 dan `fe/.env` berisi `VITE_API_BASE_URL=http://localhost:8000`. Setelah mengubah `.env`, restart server terkait.
 - **Backend gagal terhubung ke database:** periksa password di `DATABASE_URL` (`be/.env`) dan koneksi internet.
 - **Website di Vercel tidak menampilkan katalog:** cek Environment Variable `VITE_API_BASE_URL` di Vercel, lalu redeploy.
 - **Tidak bisa masuk panel admin:** pastikan akun admin sudah dibuat dengan `npm run buat-admin` (lihat bagian 6). Sesi admin berlaku 12 jam, setelah itu login lagi.
-- **Lupa password menampilkan "belum diaktifkan":** isi `SMTP_USER`, `SMTP_PASS`, `EMAIL_FROM`, dan `APP_URL` di `.env` backend, lalu restart. Email tidak masuk? Cek folder Spam.
+- **Lupa password menampilkan "belum diaktifkan":** memang belum diaktifkan untuk sementara (lihat bagian 6).
+- **Repository tidak muncul saat import di Vercel:** fork repository ke akun GitHub sendiri, lalu import fork-nya (lihat bagian 5).
 - **Menghentikan server:** tekan `Ctrl + C` di masing-masing terminal.

@@ -26,11 +26,17 @@ function buildPoolerConfig() {
     password: decodeURIComponent(parsed.password || ''),
     database: dbName,
     ssl: { rejectUnauthorized: false },
-    max: 10,
+    max: POOL_MAX,
     idleTimeoutMillis: 30000,
     connectionTimeoutMillis: 8000,
   }
 }
+
+// Pengaturan opsional untuk server online (mis. Vercel). Bila tidak diisi, perilaku sama seperti semula.
+//   DB_MODE=pooler : langsung memakai Supabase Pooler (IPv4) tanpa mencoba koneksi direct (IPv6) dulu
+//   DB_POOL_MAX    : jumlah koneksi maksimum per server (bawaan 10; di Vercel cukup 3)
+const POOL_MAX = Number(process.env.DB_POOL_MAX || 10)
+const LANGSUNG_POOLER = String(process.env.DB_MODE || '').toLowerCase() === 'pooler'
 
 let activePool = null
 let activeMode = 'uninitialized'
@@ -43,7 +49,7 @@ function createDirectPool() {
   return new Pool({
     connectionString: DATABASE_URL,
     ssl: { rejectUnauthorized: false },
-    max: 10,
+    max: POOL_MAX,
     idleTimeoutMillis: 30000,
     connectionTimeoutMillis: 5000,
   })
@@ -51,6 +57,23 @@ function createDirectPool() {
 
 async function initPool() {
   if (activePool) return activePool
+
+  if (LANGSUNG_POOLER) {
+    const poolerCfg = buildPoolerConfig()
+    if (!poolerCfg) throw new Error('DB_MODE=pooler tetapi SUPABASE_POOLER_HOST belum diatur')
+    const poolerPool = new Pool(poolerCfg)
+    try {
+      await poolerPool.query('SELECT 1')
+    } catch (err) {
+      await poolerPool.end().catch(() => {})
+      throw err
+    }
+    activePool = poolerPool
+    activeMode = 'pooler-ipv4'
+    activeHost = poolerCfg.host
+    console.log(`[DB] Terhubung ke Supabase via Pooler (${activeHost}:${poolerCfg.port})`)
+    return activePool
+  }
 
   const directPool = createDirectPool()
   try {

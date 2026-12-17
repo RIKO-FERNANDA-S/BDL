@@ -1578,3 +1578,6 @@ app.listen(PORT, async () => {
     console.error('[DB] Peringatan awal koneksi:', err.message)
   }
 })
+
+// Untuk hosting serverless (Vercel): Vercel menjalankan app ini sebagai satu Vercel Function
+export default app
