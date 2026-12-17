@@ -9,7 +9,7 @@ const LINE_ADMIN_URL = 'https://line.me/ti/p/DXxrMczHYq'
 
 export default function FigmaCheckout() {
   const navigate = useNavigate()
-  const { cart, count, subtotal, clear, reduceSlots, addOrder } = useApp()
+  const { cart, count, subtotal, clear, addOrder } = useApp()
 
   const [form, setForm] = useState({
     name: '',
@@ -154,7 +154,7 @@ export default function FigmaCheckout() {
     setCompletedCheckoutLabel(checkoutTypeLabel)
     setCompletedCheckoutSummary(checkoutSubtitle)
 
-    // Simpan ke riwayat pesanan akun & sinkronkan ke backend PHP/MySQL
+    // Simpan ke riwayat pesanan akun & kirim ke backend (Express + Supabase PostgreSQL)
     if (addOrder) {
       const savedOrder = await addOrder({
         code: newCode,
@@ -170,11 +170,15 @@ export default function FigmaCheckout() {
         address: form.address + (form.city ? ', ' + form.city : ''),
         notes: form.notes,
       })
+      if (savedOrder?.rejected) {
+        alert(`Pesanan belum bisa dibuat: ${savedOrder.message}. Silakan ubah jumlah kartu di keranjang.`)
+        setIsSubmitting(false)
+        return
+      }
       setBackendOrderId(savedOrder?.backendOrderId ?? null)
     }
 
-    // Kurangi slot kartu yang dibeli secara otomatis
-    reduceSlots(cart)
+    // Sisa stok dihitung ulang oleh database (addOrder memuat ulang katalog)
 
     // Bersihkan keranjang belanja
     clear()

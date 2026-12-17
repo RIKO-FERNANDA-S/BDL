@@ -116,6 +116,15 @@ function parseStokAwal(value) {
   return Number.isInteger(n) && n >= 0 ? n : null
 }
 
+// jenis_stok: 'PO' (Pre-Order) / 'READY' (Ready Stock). Label katalog juga diterima.
+// Nilai lain / kosong → null (database memakai jenis bawaan produk).
+function parseJenisStok(value) {
+  const v = String(value ?? '').trim().toUpperCase().replace(/[\s_-]+/g, '')
+  if (v === 'PO' || v === 'PREORDER') return 'PO'
+  if (v === 'READY' || v === 'READYSTOCK') return 'READY'
+  return null
+}
+
 // band_id / member_id: null = kosong (trigger menebak dari nama), angka > 0 = pilihan admin
 function parseIdOpsional(value) {
   if (value === null || value === '' || value === undefined) return null
@@ -123,7 +132,9 @@ function parseIdOpsional(value) {
   return Number.isInteger(n) && n > 0 ? n : NaN
 }
 
-app.get('/produk.php', async (req, res) => {
+// Data awal panel admin & website dalam satu permintaan:
+// batch (+ batch aktif), produk, metode pembayaran, status kirim, region
+app.get(['/produk.php', '/api/produk-batch'], async (req, res) => {
   try {
     await ensureBatchSchema()
     const prodLimit = Math.min(200, Math.max(1, Number(req.query.limit) || 100))
@@ -198,6 +209,7 @@ app.post(['/api/products', '/produk.php'], async (req, res) => {
     const stokAwal = req.body?.stok_awal !== undefined ? parseStokAwal(req.body.stok_awal) : 0
     const bandId = parseIdOpsional(req.body?.band_id)
     const memberId = parseIdOpsional(req.body?.member_id)
+    const jenisStok = parseJenisStok(req.body?.jenis_stok) || 'PO'
 
     if (!namaBarang) {
       return res.status(400).json({ error: 'nama_barang wajib diisi' })
@@ -214,9 +226,9 @@ app.post(['/api/products', '/produk.php'], async (req, res) => {
 
     // band_id & member_id kosong → trigger trg_produk_band_member menebak dari nama
     const inserted = await query(
-      `INSERT INTO produk (nama_barang, harga, gambar_url, stok_awal, band_id, member_id)
-       VALUES ($1, $2, $3, $4, $5, $6) RETURNING product_id`,
-      [namaBarang, harga, gambarUrl, stokAwal, bandId, memberId]
+      `INSERT INTO produk (nama_barang, harga, gambar_url, stok_awal, band_id, member_id, jenis_stok)
+       VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING product_id`,
+      [namaBarang, harga, gambarUrl, stokAwal, bandId, memberId, jenisStok]
     )
     const result = await query(`${PRODUK_SELECT} WHERE p.product_id = $1`, [inserted.rows[0].product_id])
     const created = result.rows[0]
@@ -262,6 +274,8 @@ async function updateProductHandler(req, res) {
     // Band/member hanya berubah bila dikirim. Keduanya null = tebak otomatis dari nama.
     const bandId = 'band_id' in (req.body || {}) ? parseIdOpsional(req.body.band_id) : current.band_id
     const memberId = 'member_id' in (req.body || {}) ? parseIdOpsional(req.body.member_id) : current.member_id
+    const jenisStok =
+      req.body?.jenis_stok !== undefined ? parseJenisStok(req.body.jenis_stok) : current.jenis_stok || 'PO'
 
     if (!namaBarang) {
       return res.status(400).json({ error: 'nama_barang tidak boleh kosong' })
@@ -275,12 +289,16 @@ async function updateProductHandler(req, res) {
     if (Number.isNaN(bandId) || Number.isNaN(memberId)) {
       return res.status(400).json({ error: 'band_id / member_id tidak valid' })
     }
+    if (!jenisStok) {
+      return res.status(400).json({ error: "jenis_stok harus 'PO' atau 'READY'" })
+    }
 
     await query(
       `UPDATE produk
-       SET nama_barang = $1, harga = $2, gambar_url = $3, stok_awal = $4, band_id = $5, member_id = $6
+       SET nama_barang = $1, harga = $2, gambar_url = $3, stok_awal = $4, band_id = $5, member_id = $6,
+           jenis_stok = $8
        WHERE product_id = $7`,
-      [namaBarang, harga, gambarUrl, stokAwal, bandId, memberId, id]
+      [namaBarang, harga, gambarUrl, stokAwal, bandId, memberId, id, jenisStok]
     )
     const updated = await query(`${PRODUK_SELECT} WHERE p.product_id = $1`, [id])
     res.json({
@@ -304,6 +322,284 @@ app.delete('/api/products/:id', async (req, res) => {
     res.json({ message: 'Produk berhasil dihapus', product: deleted.rows[0] })
   } catch (err) {
     handlePgError(res, err, 'Gagal menghapus produk')
+  }
+})
+
+// ── KATALOG WEBSITE & GRUP K-POP (lihat sql/katalog_website.sql) ────────────
+// Kartu katalog = produk dengan tampil_di_katalog = TRUE, grup = tabel band.
+// Sisa stok selalu dihitung dari database: stok_awal − semua kartu yang dipesan.
+const KATALOG_SELECT = 'SELECT * FROM v_katalog ORDER BY urutan_katalog NULLS LAST, product_id'
+const BAND_SELECT = `
+  SELECT b.band_id, b.nama_band, b.nama_lengkap,
+         COUNT(p.product_id) FILTER (WHERE p.tampil_di_katalog)::int AS jumlah_kartu,
+         COUNT(p.product_id)::int AS jumlah_produk
+  FROM band b
+  LEFT JOIN produk p ON p.band_id = b.band_id
+  GROUP BY b.band_id
+  ORDER BY b.band_id`
+
+// Total kartu yang sudah dipesan untuk satu produk (lunas + belum lunas)
+async function totalDipesan(client, productId) {
+  const r = await client.query(
+    'SELECT COALESCE(SUM(jumlah_barang), 0)::int AS n FROM detail_pesanan WHERE product_id = $1',
+    [productId]
+  )
+  return r.rows[0].n
+}
+
+function parseSisaStok(value) {
+  const n = Number(value)
+  return Number.isInteger(n) && n >= 0 ? n : null
+}
+
+function parseGambarUrl(value) {
+  const url = String(value ?? '').trim()
+  if (!url) return null
+  return /^https?:\/\/\S+$/i.test(url) ? url : undefined
+}
+
+app.get('/api/katalog', async (_req, res) => {
+  try {
+    const [cards, bands] = await Promise.all([query(KATALOG_SELECT), query(BAND_SELECT)])
+    res.json({ cards: cards.rows, groups: bands.rows })
+  } catch (err) {
+    handlePgError(res, err, 'Gagal memuat katalog')
+  }
+})
+
+// Urutan kartu: kirim product_ids sesuai urutan baru (yang pertama tampil paling depan)
+app.put('/api/katalog/urutan', async (req, res) => {
+  const ids = Array.isArray(req.body?.product_ids) ? req.body.product_ids.map(Number) : []
+  if (ids.length === 0 || ids.some((id) => !Number.isInteger(id) || id <= 0)) {
+    return res.status(400).json({ error: 'product_ids harus berisi daftar ID produk' })
+  }
+  try {
+    await withTransaction(async (client) => {
+      await client.query(
+        `UPDATE produk p
+         SET urutan_katalog = u.urutan
+         FROM unnest($1::int[]) WITH ORDINALITY AS u(product_id, urutan)
+         WHERE p.product_id = u.product_id AND p.tampil_di_katalog`,
+        [ids]
+      )
+    })
+    const cards = await query(KATALOG_SELECT)
+    res.json({ message: 'Urutan katalog disimpan', cards: cards.rows })
+  } catch (err) {
+    handlePgError(res, err, 'Gagal menyimpan urutan katalog')
+  }
+})
+
+// Tambah kartu ke katalog. Member dicari di grup tsb; bila belum ada, dibuat.
+app.post('/api/katalog', async (req, res) => {
+  const bandId = Number(req.body?.band_id)
+  const namaMember = String(req.body?.nama_member || '').trim().toUpperCase()
+  const edisi = String(req.body?.edisi || '').trim() || 'Photocard Album Ver. A'
+  const harga = Number(req.body?.harga)
+  const jenisStok = parseJenisStok(req.body?.jenis_stok) || 'READY'
+  const sisaStok = parseSisaStok(req.body?.sisa_stok ?? 0)
+  const gambarUrl = parseGambarUrl(req.body?.gambar_url)
+
+  if (!Number.isInteger(bandId) || bandId <= 0) return res.status(400).json({ error: 'Pilih grup terlebih dahulu' })
+  if (!namaMember) return res.status(400).json({ error: 'Nama member wajib diisi' })
+  if (Number.isNaN(harga) || harga < 0) return res.status(400).json({ error: 'Harga tidak valid' })
+  if (sisaStok === null) return res.status(400).json({ error: 'Stok harus bilangan bulat 0 atau lebih' })
+  if (gambarUrl === undefined) return res.status(400).json({ error: 'Link foto harus diawali http:// atau https://' })
+
+  const namaBarang = `${namaMember} - ${edisi}`
+  try {
+    const productId = await withTransaction(async (client) => {
+      const band = await client.query('SELECT band_id FROM band WHERE band_id = $1', [bandId])
+      if (band.rowCount === 0) {
+        const e = new Error('Grup tidak ditemukan')
+        e.status = 404
+        throw e
+      }
+
+      let member = await client.query(
+        'SELECT member_id FROM member WHERE band_id = $1 AND UPPER(nama_member) = $2',
+        [bandId, namaMember]
+      )
+      if (member.rowCount === 0) {
+        member = await client.query(
+          'INSERT INTO member (band_id, nama_member) VALUES ($1, $2) RETURNING member_id',
+          [bandId, namaMember]
+        )
+      }
+      const memberId = member.rows[0].member_id
+
+      const urutan = await client.query(
+        'SELECT COALESCE(MAX(urutan_katalog), 0) + 1 AS n FROM produk WHERE tampil_di_katalog'
+      )
+
+      // Produk dengan nama sama yang pernah disembunyikan → tampilkan lagi
+      const lama = await client.query(
+        'SELECT product_id, tampil_di_katalog FROM produk WHERE LOWER(nama_barang) = LOWER($1) LIMIT 1 FOR UPDATE',
+        [namaBarang]
+      )
+      if (lama.rowCount > 0) {
+        if (lama.rows[0].tampil_di_katalog) {
+          const e = new Error(`"${namaBarang}" sudah ada di katalog`)
+          e.status = 409
+          throw e
+        }
+        const id = lama.rows[0].product_id
+        const dipesan = await totalDipesan(client, id)
+        await client.query(
+          `UPDATE produk
+           SET harga = $2, jenis_stok = $3, stok_awal = $4, gambar_url = COALESCE($5, gambar_url),
+               band_id = $6, member_id = $7, tampil_di_katalog = TRUE, urutan_katalog = $8
+           WHERE product_id = $1`,
+          [id, harga, jenisStok, sisaStok + dipesan, gambarUrl, bandId, memberId, urutan.rows[0].n]
+        )
+        return id
+      }
+
+      const ins = await client.query(
+        `INSERT INTO produk (nama_barang, harga, gambar_url, stok_awal, band_id, member_id, jenis_stok,
+                             tampil_di_katalog, urutan_katalog)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, TRUE, $8)
+         RETURNING product_id`,
+        [namaBarang, harga, gambarUrl, sisaStok, bandId, memberId, jenisStok, urutan.rows[0].n]
+      )
+      return ins.rows[0].product_id
+    })
+    const card = await query('SELECT * FROM v_katalog WHERE product_id = $1', [productId])
+    res.status(201).json({ message: 'Kartu ditambahkan ke katalog', card: card.rows[0] })
+  } catch (err) {
+    if (err.status) return res.status(err.status).json({ error: err.message })
+    handlePgError(res, err, 'Gagal menambahkan kartu')
+  }
+})
+
+// Ubah kartu katalog. sisa_stok yang dikirim admin disimpan sebagai
+// stok_awal = sisa_stok + kartu yang sudah dipesan, supaya laporan tetap benar.
+app.patch('/api/katalog/:id', async (req, res) => {
+  const id = Number(req.params.id)
+  if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: 'product_id tidak valid' })
+  const body = req.body || {}
+
+  try {
+    await withTransaction(async (client) => {
+      const cur = await client.query(
+        `SELECT p.*, m.nama_member FROM produk p
+         LEFT JOIN member m ON m.member_id = p.member_id
+         WHERE p.product_id = $1 FOR UPDATE OF p`,
+        [id]
+      )
+      if (cur.rowCount === 0) {
+        const e = new Error('Produk tidak ditemukan')
+        e.status = 404
+        throw e
+      }
+      const p = cur.rows[0]
+
+      const harga = body.harga !== undefined ? Number(body.harga) : Number(p.harga)
+      const jenisStok = body.jenis_stok !== undefined ? parseJenisStok(body.jenis_stok) : p.jenis_stok
+      const tampil = body.tampil !== undefined ? Boolean(body.tampil) : p.tampil_di_katalog
+      const gambarUrl = body.gambar_url !== undefined ? parseGambarUrl(body.gambar_url) : p.gambar_url
+
+      if (Number.isNaN(harga) || harga < 0) throw Object.assign(new Error('Harga tidak valid'), { status: 400 })
+      if (!jenisStok) throw Object.assign(new Error("jenis_stok harus 'PO' atau 'READY'"), { status: 400 })
+      if (gambarUrl === undefined) {
+        throw Object.assign(new Error('Link foto harus diawali http:// atau https://'), { status: 400 })
+      }
+
+      let stokAwal = p.stok_awal
+      if (body.sisa_stok !== undefined) {
+        const sisa = parseSisaStok(body.sisa_stok)
+        if (sisa === null) throw Object.assign(new Error('Stok harus bilangan bulat 0 atau lebih'), { status: 400 })
+        stokAwal = sisa + (await totalDipesan(client, id))
+      }
+
+      // Edisi diubah → nama produk ikut berubah ("MEMBER - edisi"); member & band tetap
+      let namaBarang = p.nama_barang
+      if (body.edisi !== undefined && String(body.edisi).trim()) {
+        const awalan = p.nama_member || p.nama_barang.split(' - ')[0]
+        namaBarang = `${awalan} - ${String(body.edisi).trim()}`
+      }
+
+      let urutan = p.urutan_katalog
+      if (tampil && !p.tampil_di_katalog) {
+        const r = await client.query(
+          'SELECT COALESCE(MAX(urutan_katalog), 0) + 1 AS n FROM produk WHERE tampil_di_katalog'
+        )
+        urutan = r.rows[0].n
+      }
+      if (!tampil) urutan = null
+
+      await client.query(
+        `UPDATE produk
+         SET nama_barang = $2, harga = $3, jenis_stok = $4, stok_awal = $5, gambar_url = $6,
+             tampil_di_katalog = $7, urutan_katalog = $8
+         WHERE product_id = $1`,
+        [id, namaBarang, harga, jenisStok, stokAwal, gambarUrl, tampil, urutan]
+      )
+    })
+    const card = await query(
+      `SELECT v.* FROM v_katalog v WHERE v.product_id = $1`,
+      [id]
+    )
+    res.json({ message: 'Kartu diperbarui', card: card.rows[0] || null })
+  } catch (err) {
+    if (err.status) return res.status(err.status).json({ error: err.message })
+    handlePgError(res, err, 'Gagal memperbarui kartu')
+  }
+})
+
+app.get('/api/bands', async (_req, res) => {
+  try {
+    const bands = await query(BAND_SELECT)
+    res.json({ groups: bands.rows })
+  } catch (err) {
+    handlePgError(res, err, 'Gagal memuat grup')
+  }
+})
+
+app.post('/api/bands', async (req, res) => {
+  const namaBand = String(req.body?.nama_band || '').trim()
+  const namaLengkap = String(req.body?.nama_lengkap || '').trim() || namaBand
+  if (!namaBand) return res.status(400).json({ error: 'Nama grup wajib diisi' })
+  try {
+    const dup = await query('SELECT 1 FROM band WHERE LOWER(nama_band) = LOWER($1)', [namaBand])
+    if (dup.rowCount > 0) return res.status(409).json({ error: `Grup ${namaBand} sudah ada` })
+    const ins = await query(
+      'INSERT INTO band (nama_band, nama_lengkap) VALUES ($1, $2) RETURNING *',
+      [namaBand, namaLengkap]
+    )
+    res.status(201).json({ message: 'Grup ditambahkan', group: ins.rows[0] })
+  } catch (err) {
+    handlePgError(res, err, 'Gagal menambahkan grup')
+  }
+})
+
+// Grup hanya bisa dihapus bila belum punya produk (riwayat penjualan tidak boleh hilang).
+// Member grup tsb yang belum dipakai produk ikut dihapus.
+app.delete('/api/bands/:id', async (req, res) => {
+  const id = Number(req.params.id)
+  if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: 'band_id tidak valid' })
+  try {
+    const result = await withTransaction(async (client) => {
+      const band = await client.query('SELECT * FROM band WHERE band_id = $1 FOR UPDATE', [id])
+      if (band.rowCount === 0) throw Object.assign(new Error('Grup tidak ditemukan'), { status: 404 })
+      const produk = await client.query('SELECT COUNT(*)::int AS n FROM produk WHERE band_id = $1', [id])
+      if (produk.rows[0].n > 0) {
+        throw Object.assign(
+          new Error(
+            `Grup ${band.rows[0].nama_band} masih punya ${produk.rows[0].n} produk di database, jadi tidak bisa dihapus. ` +
+              'Kartunya bisa disembunyikan dari katalog lewat menu Daftar Photocard.'
+          ),
+          { status: 409 }
+        )
+      }
+      await client.query('DELETE FROM member WHERE band_id = $1', [id])
+      await client.query('DELETE FROM band WHERE band_id = $1', [id])
+      return band.rows[0]
+    })
+    res.json({ message: 'Grup dihapus', group: result })
+  } catch (err) {
+    if (err.status) return res.status(err.status).json({ error: err.message })
+    handlePgError(res, err, 'Gagal menghapus grup')
   }
 })
 
@@ -690,18 +986,14 @@ app.post(['/api/orders', '/orders.php'], async (req, res) => {
       })
     }
 
-    let totalBarang = 0
-    let totalHarga = 0
     for (const item of items) {
       const jml = Number(item.jumlah_barang || 0)
       const harga = Number(item.harga_barang ?? 0)
-      if (jml <= 0 || Number.isNaN(harga) || harga < 0) {
+      if (!Number.isInteger(jml) || jml <= 0 || Number.isNaN(harga) || harga < 0) {
         return res.status(400).json({
           error: 'jumlah_barang atau harga_barang tidak valid',
         })
       }
-      totalBarang += jml
-      totalHarga += jml * harga
     }
 
     const statusPayment = req.body?.status_payment
@@ -712,12 +1004,44 @@ app.post(['/api/orders', '/orders.php'], async (req, res) => {
 
     const created = await withTransaction(async (client) => {
       if (buyerId <= 0) {
-        const foundBuyer = await client.query(
-          'SELECT buyer_id FROM buyer WHERE LOWER(nama_buyer) = LOWER($1) LIMIT 1',
-          [namaBuyer]
-        )
+        // Cocokkan buyer lama: email akun → nomor HP → nama (yang HP-nya kosong / sama).
+        // Nama sama tapi HP berbeda dianggap orang lain → buyer baru.
+        const hpDigits = noHp ? noHp.replace(/\D/g, '') : ''
+        let foundBuyer = { rowCount: 0, rows: [] }
+        if (email) {
+          foundBuyer = await client.query(
+            'SELECT buyer_id FROM buyer WHERE LOWER(email) = LOWER($1) ORDER BY buyer_id LIMIT 1',
+            [email]
+          )
+        }
+        if (foundBuyer.rowCount === 0 && hpDigits) {
+          foundBuyer = await client.query(
+            `SELECT buyer_id FROM buyer
+             WHERE regexp_replace(COALESCE(no_hp, ''), '\\D', '', 'g') = $1
+               AND LOWER(nama_buyer) = LOWER($2)
+             ORDER BY buyer_id LIMIT 1`,
+            [hpDigits, namaBuyer]
+          )
+        }
+        if (foundBuyer.rowCount === 0) {
+          foundBuyer = await client.query(
+            `SELECT buyer_id FROM buyer
+             WHERE LOWER(nama_buyer) = LOWER($1)
+               AND ($2 = '' OR COALESCE(no_hp, '') = '' OR regexp_replace(no_hp, '\\D', '', 'g') = $2)
+             ORDER BY buyer_id LIMIT 1`,
+            [namaBuyer, hpDigits]
+          )
+        }
         if (foundBuyer.rowCount > 0) {
           buyerId = foundBuyer.rows[0].buyer_id
+          // Lengkapi data kontak yang masih kosong; nomor HP terbaru dari checkout dipakai
+          await client.query(
+            `UPDATE buyer
+             SET no_hp = COALESCE($2, no_hp),
+                 email = COALESCE(NULLIF(email, ''), $3)
+             WHERE buyer_id = $1`,
+            [buyerId, noHp, email]
+          )
         } else {
           const insBuyer = await client.query(
             'INSERT INTO buyer (nama_buyer, no_hp, email) VALUES ($1, $2, $3) RETURNING buyer_id',
@@ -727,16 +1051,83 @@ app.post(['/api/orders', '/orders.php'], async (req, res) => {
         }
       }
 
+      // Tanpa batch_id → pakai batch yang sedang aktif di website (bukan sekadar batch terbaru)
       if (batchId <= 0) {
-        const latestBatch = await client.query(
-          'SELECT batch_id FROM batch ORDER BY batch_id DESC LIMIT 1'
+        const aktif = await client.query(
+          'SELECT batch_id FROM batch ORDER BY is_active DESC, batch_id DESC LIMIT 1'
         )
-        if (latestBatch.rowCount === 0) {
+        if (aktif.rowCount === 0) {
           throw new Error('Belum ada data batch di database')
         }
-        batchId = latestBatch.rows[0].batch_id
+        batchId = aktif.rows[0].batch_id
       }
 
+      // 1) Tentukan produk, harga, dan jenis stok tiap item.
+      //    - Checkout website mengirim product_id → harga & jenis stok diambil dari database,
+      //      dan stok Ready dicek di sini (baris produk dikunci FOR UPDATE agar dua pembeli
+      //      tidak bisa mengambil kartu terakhir yang sama).
+      //    - Pesanan manual admin mengirim nama produk + harga satuan yang diketik admin.
+      const baris = []
+      for (const item of items) {
+        const jml = Number(item.jumlah_barang)
+        const pid = Number(item.product_id || 0)
+        let produk = null
+        if (pid > 0) {
+          const found = await client.query(
+            'SELECT product_id, nama_barang, harga, jenis_stok, stok_awal FROM produk WHERE product_id = $1 FOR UPDATE',
+            [pid]
+          )
+          produk = found.rows[0] || null
+        }
+
+        if (produk) {
+          const jenis = produk.jenis_stok || parseJenisStok(item.jenis_stok) || 'PO'
+          if (jenis === 'READY') {
+            const sisa = produk.stok_awal - (await totalDipesan(client, produk.product_id))
+            if (jml > sisa) {
+              throw Object.assign(
+                new Error(
+                  sisa > 0
+                    ? `Stok ${produk.nama_barang} tinggal ${sisa} kartu`
+                    : `Stok ${produk.nama_barang} sudah habis`
+                ),
+                { status: 409 }
+              )
+            }
+          }
+          baris.push({ productId: produk.product_id, jml, harga: Number(produk.harga), jenis })
+          continue
+        }
+
+        const namaBarang =
+          String(item.nama_barang || '').trim() || `Photocard #${pid > 0 ? pid : 'Item'}`
+        const foundByName = await client.query(
+          'SELECT product_id FROM produk WHERE LOWER(nama_barang) = LOWER($1) LIMIT 1',
+          [namaBarang]
+        )
+        let productId
+        if (foundByName.rowCount > 0) {
+          productId = foundByName.rows[0].product_id
+        } else {
+          const insProd = await client.query(
+            'INSERT INTO produk (nama_barang, harga) VALUES ($1, $2) RETURNING product_id',
+            [namaBarang, Number(item.harga_barang ?? 0)]
+          )
+          productId = insProd.rows[0].product_id
+        }
+        // jenis_stok kosong → trigger memakai jenis bawaan produk
+        baris.push({
+          productId,
+          jml,
+          harga: Number(item.harga_barang ?? 0),
+          jenis: parseJenisStok(item.jenis_stok),
+        })
+      }
+
+      const totalBarang = baris.reduce((s, b) => s + b.jml, 0)
+      const totalHarga = baris.reduce((s, b) => s + b.jml * b.harga, 0)
+
+      // 2) Simpan pesanan dan detailnya
       const orderRes = await client.query(
         `INSERT INTO pesanan (buyer_id, batch_id, metode_id, total_harga, total_barang, status_payment, notes, kode_pesanan)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
@@ -745,41 +1136,11 @@ app.post(['/api/orders', '/orders.php'], async (req, res) => {
       )
       const order = orderRes.rows[0]
 
-      for (const item of items) {
-        let validPid = 0
-        const pid = Number(item.product_id || 0)
-        if (pid > 0) {
-          const foundProd = await client.query(
-            'SELECT product_id FROM produk WHERE product_id = $1 LIMIT 1',
-            [pid]
-          )
-          if (foundProd.rowCount > 0) {
-            validPid = foundProd.rows[0].product_id
-          }
-        }
-
-        if (validPid <= 0) {
-          const namaBarang =
-            String(item.nama_barang || '').trim() || `Photocard #${pid > 0 ? pid : 'Item'}`
-          const foundByName = await client.query(
-            'SELECT product_id FROM produk WHERE LOWER(nama_barang) = LOWER($1) LIMIT 1',
-            [namaBarang]
-          )
-          if (foundByName.rowCount > 0) {
-            validPid = foundByName.rows[0].product_id
-          } else {
-            const insProd = await client.query(
-              'INSERT INTO produk (nama_barang, harga) VALUES ($1, $2) RETURNING product_id',
-              [namaBarang, Number(item.harga_barang ?? 0)]
-            )
-            validPid = insProd.rows[0].product_id
-          }
-        }
-
+      for (const b of baris) {
         await client.query(
-          `INSERT INTO detail_pesanan (order_id, product_id, jumlah_barang, harga_barang, done_checkout_buyer)
-           VALUES ($1, $2, $3, $4, true)`,
-          [order.order_id, validPid, Number(item.jumlah_barang), Number(item.harga_barang ?? 0)]
+          `INSERT INTO detail_pesanan (order_id, product_id, jumlah_barang, harga_barang, done_checkout_buyer, jenis_stok)
+           VALUES ($1, $2, $3, $4, true, $5)`,
+          [order.order_id, b.productId, b.jml, b.harga, b.jenis]
         )
       }
 
@@ -798,6 +1159,7 @@ app.post(['/api/orders', '/orders.php'], async (req, res) => {
       status_payment: created.status_payment,
     })
   } catch (err) {
+    if (err.status) return res.status(err.status).json({ error: err.message })
     handlePgError(res, err, 'Gagal menyimpan pesanan')
   }
 })
@@ -897,7 +1259,14 @@ function parseLaporanFilter(req) {
       (member !== null && (!Number.isInteger(member) || member < 0))) {
     return { error: 'Parameter band / member tidak valid' }
   }
-  return { params: [dari, sampai, status, hari.length > 0 ? hari : null, band, member] }
+  // batch: id batch, kosong = semua batch. jenis: PO / READY, kosong = semua jenis
+  const batchRaw = String(req.query.batch ?? '').trim()
+  const batch = batchRaw === '' ? null : Number(batchRaw)
+  if (batch !== null && (!Number.isInteger(batch) || batch <= 0)) {
+    return { error: 'Parameter batch tidak valid' }
+  }
+  const jenis = parseJenisStok(req.query.jenis)
+  return { params: [dari, sampai, status, hari.length > 0 ? hari : null, band, member, batch, jenis] }
 }
 
 // Daftar band beserta member-nya, untuk pilihan filter laporan
@@ -912,20 +1281,39 @@ app.get('/api/laporan/opsi', async (_req, res) => {
       GROUP BY b.band_id
       ORDER BY b.nama_band
     `)
-    res.json({ bands: result.rows })
+    // Daftar batch + rentang tanggal yang mencakup masa PO dan semua pesanannya,
+    // dipakai untuk pilihan "Per batch" di laporan.
+    const batches = await query(`
+      SELECT b.batch_id, b.no_batch, b.is_active,
+             COALESCE(r.nama_region, '-') AS nama_region,
+             COALESCE(s.nama_status, '-') AS status_pengiriman,
+             b.tanggal_batch::text AS mulai_po,
+             (b.deadline_po AT TIME ZONE 'Asia/Jakarta')::date::text AS tutup_po,
+             LEAST(b.tanggal_batch, MIN((p.tanggal_pesanan AT TIME ZONE 'Asia/Jakarta')::date))::text AS dari,
+             GREATEST((b.deadline_po AT TIME ZONE 'Asia/Jakarta')::date, b.tanggal_batch,
+                      MAX((p.tanggal_pesanan AT TIME ZONE 'Asia/Jakarta')::date))::text AS sampai,
+             COUNT(p.order_id)::int AS jumlah_pesanan
+      FROM batch b
+      LEFT JOIN region r        ON r.region_id = b.region_id
+      LEFT JOIN status_barang s ON s.status_id = b.status_id
+      LEFT JOIN pesanan p       ON p.batch_id  = b.batch_id
+      GROUP BY b.batch_id, r.nama_region, s.nama_status
+      ORDER BY b.tanggal_batch DESC NULLS LAST, b.batch_id DESC
+    `)
+    res.json({ bands: result.rows, batches: batches.rows })
   } catch (err) {
     handlePgError(res, err, 'Gagal memuat daftar band & member')
   }
 })
 
-const FILTER_ARGS = '$1, $2, $3, $4, $5, $6'
+const FILTER_ARGS = '$1, $2, $3, $4, $5, $6, $7, $8'
 
 app.get('/api/laporan', async (req, res) => {
   const filter = parseLaporanFilter(req)
   if (filter.error) return res.status(400).json({ error: filter.error })
   const p = filter.params
   try {
-    const [ringkasan, harian, bulanan, mingguan, perHari, terlaris, perMetode, perMember] = await Promise.all([
+    const [ringkasan, harian, bulanan, mingguan, perHari, terlaris, perMetode, perMember, jenisStok, perBatch] = await Promise.all([
       query(`SELECT * FROM fn_laporan_ringkasan(${FILTER_ARGS})`, p),
       query(
         `SELECT tanggal::text AS tanggal, nama_hari, jumlah_pesanan::int, total_barang::int, total_pendapatan::float8 AS total_pendapatan FROM fn_laporan_harian(${FILTER_ARGS})`,
@@ -970,10 +1358,30 @@ app.get('/api/laporan', async (req, res) => {
          FROM fn_laporan_per_member(${FILTER_ARGS})`,
         p
       ),
+      query(
+        `SELECT jenis_stok, label, jumlah_pesanan::int, total_barang::int,
+                total_pendapatan::float8 AS total_pendapatan, sudah_dibayar::float8 AS sudah_dibayar,
+                persen_barang::float8 AS persen_barang, persen_pendapatan::float8 AS persen_pendapatan
+         FROM fn_laporan_jenis_stok(${FILTER_ARGS})`,
+        p
+      ),
+      query(
+        `SELECT batch_id, no_batch, nama_region, status_pengiriman, is_active,
+                mulai_po::text AS mulai_po, tutup_po::text AS tutup_po,
+                pesanan_pertama::text AS pesanan_pertama, pesanan_terakhir::text AS pesanan_terakhir,
+                jumlah_pesanan::int, buyer_unik::int, total_barang::int, barang_po::int, barang_ready::int,
+                total_pendapatan::float8 AS total_pendapatan, pendapatan_po::float8 AS pendapatan_po,
+                pendapatan_ready::float8 AS pendapatan_ready, sudah_dibayar::float8 AS sudah_dibayar,
+                belum_dibayar::float8 AS belum_dibayar, kontribusi_persen::float8 AS kontribusi_persen
+         FROM fn_laporan_per_batch(${FILTER_ARGS})`,
+        p
+      ),
     ])
     const r = ringkasan.rows[0] || {}
     res.json({
-      filter: { dari: p[0], sampai: p[1], status: p[2], hari: p[3] || [], band: p[4], member: p[5] },
+      filter: {
+        dari: p[0], sampai: p[1], status: p[2], hari: p[3] || [], band: p[4], member: p[5], batch: p[6], jenis: p[7],
+      },
       ringkasan: {
         jumlah_pesanan: Number(r.jumlah_pesanan || 0),
         total_barang: Number(r.total_barang || 0),
@@ -989,6 +1397,8 @@ app.get('/api/laporan', async (req, res) => {
       produk_terlaris: terlaris.rows,
       per_metode: perMetode.rows,
       per_member: perMember.rows,
+      jenis_stok: jenisStok.rows,
+      per_batch: perBatch.rows,
     })
   } catch (err) {
     handlePgError(res, err, 'Gagal memuat laporan penjualan')
@@ -1002,7 +1412,7 @@ app.get('/api/laporan/detail', async (req, res) => {
     const result = await query(
       `SELECT order_id, tanggal::text AS tanggal, nama_hari, nama_buyer, no_batch, daftar_produk,
               total_barang::int AS total_barang, total_harga::float8 AS total_harga, nama_metode, status_payment,
-              is_dummy, kode_pesanan
+              is_dummy, kode_pesanan, batch_id, barang_po::int AS barang_po, barang_ready::int AS barang_ready
        FROM fn_laporan_detail(${FILTER_ARGS})`,
       filter.params
     )

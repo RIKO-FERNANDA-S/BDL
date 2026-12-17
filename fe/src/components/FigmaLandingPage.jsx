@@ -76,7 +76,8 @@ export default function FigmaLandingPage() {
     logout,
     groups,
     catalogCards,
-    getCardSlot,
+    katalogStatus,
+    getCardStok,
     userOrders = [],
     activeBatch = null,
   } = useApp()
@@ -171,7 +172,7 @@ export default function FigmaLandingPage() {
         status: card.status || 'Ready Stock',
         image: card.image,
         price: card.price,
-        stock: card.slots,
+        stock: card.stok,
       },
       qty
     )
@@ -319,7 +320,6 @@ export default function FigmaLandingPage() {
                     navigate('/login-figma')
                   }
                 }}
-                style={{ background: 'none', border: 'none', cursor: 'pointer' }}
                 title={
                   isAdminUser
                     ? 'Akun Admin aktif - Klik untuk kembali ke Panel Admin'
@@ -520,21 +520,6 @@ export default function FigmaLandingPage() {
               Bringing you closerz to your bias! Your trusted K-Pop Group Order for 100% official photocards.
             </p>
 
-            {/* Active Batch & Countdown Info */}
-            <div className="figma-hero-batch-pill">
-              <span className="figma-badge-dot" aria-hidden="true" />
-              <span>
-                <strong>{activeBatchLabel}</strong>
-                {activeBatch?.kode_region ? ` (${activeBatch.kode_region})` : ''}
-                {' · '}
-                {!targetDeadlineMs
-                  ? 'Jadwal tutup PO belum diatur'
-                  : isDeadlineExpired
-                  ? 'Waktu PO telah berakhir'
-                  : `Tutup PO ${formatDeadlineCaption(targetDeadlineMs)}`}
-              </span>
-            </div>
-
             {/* Countdown Box (Node 1:55) */}
             <div className="figma-countdown" role="timer" aria-label={`Sisa Waktu PO ${activeBatchLabel}`} data-node-id="1:55">
               <div className="figma-cd-box" data-node-id="1:56">
@@ -614,10 +599,10 @@ export default function FigmaLandingPage() {
           <div className="figma-grid" data-node-id="1:104">
             {displayedCards.map((card, idx) => {
               const isPO = card.status === 'Pre-Order'
-              const currentSlots = getCardSlot(card.id)
+              const currentStok = getCardStok(card.id)
               const qty = cardQtys[card.id] || 1
-              // Kartu Pre-Order selalu bisa dipesan tanpa dibatasi slot habis
-              const isOutOfStock = !isPO && currentSlots <= 0
+              // Kartu Pre-Order selalu bisa dipesan tanpa dibatasi stok habis
+              const isOutOfStock = !isPO && currentStok <= 0
 
               return (
                 <article
@@ -660,18 +645,18 @@ export default function FigmaLandingPage() {
                     {card.name} · {card.group}
                   </p>
 
-                  {/* Info: Version & Sisa Slot (Node 3:73) */}
+                  {/* Info: Version & Sisa Stok (Node 3:73) */}
                   <div className="figma-card-meta" data-name="info">
                     <p className="figma-card-version">{card.edition}</p>
                     {isPO ? (
-                      /* Status Pre-Order: Hanya status Pre-Order, TIDAK ADA tulisan sisa slot */
-                      <p className="figma-card-slot is-po" title="Status Pre-Order">
+                      /* Status Pre-Order: Hanya status Pre-Order, TIDAK ADA tulisan sisa stok */
+                      <p className="figma-card-stok is-po" title="Status Pre-Order">
                         Pre-Order
                       </p>
                     ) : (
-                      /* Status Ready Stock: Tampilkan sisa slot */
-                      <p className={`figma-card-slot ${isOutOfStock ? 'is-empty' : ''}`}>
-                        {isOutOfStock ? 'Stok habis' : `Sisa stok ${currentSlots}`}
+                      /* Status Ready Stock: Tampilkan sisa stok */
+                      <p className={`figma-card-stok ${isOutOfStock ? 'is-empty' : ''}`}>
+                        {isOutOfStock ? 'Stok habis' : `Sisa stok ${currentStok}`}
                       </p>
                     )}
                   </div>
@@ -690,7 +675,7 @@ export default function FigmaLandingPage() {
                         <button
                           type="button"
                           className="figma-qty-btn"
-                          onClick={() => handleQtyChange(card.id, -1, isPO ? 99 : currentSlots)}
+                          onClick={() => handleQtyChange(card.id, -1, isPO ? 99 : currentStok)}
                           disabled={qty <= 1}
                           aria-label="Kurangi jumlah"
                         >
@@ -700,8 +685,8 @@ export default function FigmaLandingPage() {
                         <button
                           type="button"
                           className="figma-qty-btn"
-                          onClick={() => handleQtyChange(card.id, 1, isPO ? 99 : currentSlots)}
-                          disabled={!isPO && qty >= currentSlots}
+                          onClick={() => handleQtyChange(card.id, 1, isPO ? 99 : currentStok)}
+                          disabled={!isPO && qty >= currentStok}
                           aria-label="Tambah jumlah"
                         >
                           +
@@ -725,6 +710,15 @@ export default function FigmaLandingPage() {
               )
             })}
           </div>
+          {displayedCards.length === 0 && (
+            <p className="figma-catalog-empty">
+              {katalogStatus === 'loading'
+                ? 'Memuat katalog…'
+                : katalogStatus === 'error'
+                ? 'Katalog belum bisa dimuat. Coba muat ulang halaman beberapa saat lagi.'
+                : 'Belum ada kartu untuk grup ini.'}
+            </p>
+          )}
         </div>
       </section>
 
@@ -832,13 +826,6 @@ export default function FigmaLandingPage() {
             </p>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
-            <button
-              type="button"
-              className="figma-footer-admin-btn"
-              onClick={() => navigate(isAdminUser ? '/admin' : '/login-figma')}
-            >
-              {isAdminUser ? 'Panel Admin' : 'Login Admin'}
-            </button>
             <p className="figma-footer-copy" data-node-id="1:167">
               © 2026 GO Closerz · All Rights Reserved.
             </p>

@@ -26,6 +26,9 @@
 --                                    (RANK), varian, kartu lunas, buyer unik,
 --                                    kontribusi %, produk terlaris
 --        fn_laporan_detail         : daftar pesanan lengkap (untuk ekspor Excel)
+--        fn_laporan_jenis_stok     : Pre-Order vs Ready Stock (barang & pendapatan)
+--        fn_laporan_per_batch      : penjualan per batch (region, status kirim,
+--                                    PO vs Ready, sudah/belum dibayar)
 --
 -- Aman dijalankan berulang (idempotent).
 -- Jalankan lewat Supabase SQL Editor, atau: cd be && npm run sql:laporan
@@ -38,6 +41,8 @@
 --   p_band_id   INT    : band tertentu. NULL = semua band
 --   p_member_id INT    : member tertentu. NULL = semua member,
 --                        0 = hanya barang grup/set (tanpa member)
+--   p_batch_id  INT    : batch tertentu. NULL = semua batch
+--   p_jenis     TEXT   : 'PO' | 'READY' | NULL/'SEMUA' (jenis stok barang)
 --
 -- Karena filter band/member bekerja per BARANG, semua angka dihitung dari
 -- detail_pesanan: pendapatan = SUM(jumlah_barang * harga_barang), dan
@@ -136,7 +141,9 @@ SELECT
   d.harga_barang,
   d.jumlah_barang * d.harga_barang                                           AS subtotal,
   v.metode_id,
-  v.kode_pesanan
+  v.kode_pesanan,
+  v.batch_id,
+  d.jenis_stok                                                               -- 'PO' / 'READY'
 FROM v_penjualan v
 JOIN detail_pesanan d  ON d.order_id    = v.order_id
 LEFT JOIN produk    pr ON pr.product_id = d.product_id
@@ -160,12 +167,27 @@ DROP FUNCTION IF EXISTS fn_lolos_filter(DATE, INT, TEXT, DATE, DATE, TEXT, INT[]
 DROP FUNCTION IF EXISTS fn_laporan_bulanan(DATE, DATE, TEXT, INT[], INT, INT);
 DROP FUNCTION IF EXISTS fn_laporan_per_metode(DATE, DATE, TEXT, INT[], INT, INT);
 DROP FUNCTION IF EXISTS fn_laporan_per_member(DATE, DATE, TEXT, INT[], INT, INT);
+-- Versi dengan filter batch & jenis stok (dibuat ulang di bawah)
+DROP FUNCTION IF EXISTS fn_laporan_ringkasan(DATE, DATE, TEXT, INT[], INT, INT, INT, TEXT);
+DROP FUNCTION IF EXISTS fn_laporan_harian(DATE, DATE, TEXT, INT[], INT, INT, INT, TEXT);
+DROP FUNCTION IF EXISTS fn_laporan_bulanan(DATE, DATE, TEXT, INT[], INT, INT, INT, TEXT);
+DROP FUNCTION IF EXISTS fn_laporan_mingguan(DATE, DATE, TEXT, INT[], INT, INT, INT, TEXT);
+DROP FUNCTION IF EXISTS fn_laporan_per_hari(DATE, DATE, TEXT, INT[], INT, INT, INT, TEXT);
+DROP FUNCTION IF EXISTS fn_laporan_per_metode(DATE, DATE, TEXT, INT[], INT, INT, INT, TEXT);
+DROP FUNCTION IF EXISTS fn_laporan_per_member(DATE, DATE, TEXT, INT[], INT, INT, INT, TEXT);
+DROP FUNCTION IF EXISTS fn_laporan_detail(DATE, DATE, TEXT, INT[], INT, INT, INT, TEXT);
+DROP FUNCTION IF EXISTS fn_laporan_produk_terlaris(DATE, DATE, TEXT, INT[], INT, INT, INT, TEXT, INT);
+DROP FUNCTION IF EXISTS fn_laporan_jenis_stok(DATE, DATE, TEXT, INT[], INT, INT, INT, TEXT);
+DROP FUNCTION IF EXISTS fn_laporan_per_batch(DATE, DATE, TEXT, INT[], INT, INT, INT, TEXT);
+DROP FUNCTION IF EXISTS fn_laporan_mingguan(DATE, DATE, TEXT, INT[], INT, INT);
 
 -- Helper: apakah satu baris v_penjualan_item lolos semua filter?
 DROP FUNCTION IF EXISTS fn_lolos_filter(DATE, INT, TEXT, INT, INT, DATE, DATE, TEXT, INT[], INT, INT);
+DROP FUNCTION IF EXISTS fn_lolos_filter(DATE, INT, TEXT, INT, INT, INT, TEXT, DATE, DATE, TEXT, INT[], INT, INT, INT, TEXT);
 CREATE FUNCTION fn_lolos_filter(
-  v_tanggal DATE, v_hari INT, v_status TEXT, v_band INT, v_member INT,
-  p_dari DATE, p_sampai DATE, p_status TEXT, p_hari INT[], p_band_id INT, p_member_id INT
+  v_tanggal DATE, v_hari INT, v_status TEXT, v_band INT, v_member INT, v_batch INT, v_jenis TEXT,
+  p_dari DATE, p_sampai DATE, p_status TEXT, p_hari INT[], p_band_id INT, p_member_id INT,
+  p_batch_id INT, p_jenis TEXT
 ) RETURNS BOOLEAN
 LANGUAGE sql IMMUTABLE AS $$
   SELECT v_tanggal BETWEEN p_dari AND p_sampai
@@ -174,7 +196,9 @@ LANGUAGE sql IMMUTABLE AS $$
      AND (p_band_id IS NULL OR v_band = p_band_id)
      AND (p_member_id IS NULL
           OR (p_member_id = 0 AND v_member IS NULL)
-          OR v_member = p_member_id);
+          OR v_member = p_member_id)
+     AND (p_batch_id IS NULL OR v_batch = p_batch_id)
+     AND (p_jenis IS NULL OR UPPER(p_jenis) = 'SEMUA' OR v_jenis = UPPER(p_jenis));
 $$;
 
 
@@ -182,7 +206,8 @@ $$;
 DROP FUNCTION IF EXISTS fn_laporan_ringkasan(DATE, DATE, TEXT, INT[], INT, INT);
 CREATE FUNCTION fn_laporan_ringkasan(
   p_dari DATE, p_sampai DATE, p_status TEXT DEFAULT 'PAID', p_hari INT[] DEFAULT NULL,
-  p_band_id INT DEFAULT NULL, p_member_id INT DEFAULT NULL
+  p_band_id INT DEFAULT NULL, p_member_id INT DEFAULT NULL,
+  p_batch_id INT DEFAULT NULL, p_jenis TEXT DEFAULT NULL
 ) RETURNS TABLE (
   jumlah_pesanan    BIGINT,
   total_barang      BIGINT,
@@ -200,8 +225,8 @@ LANGUAGE sql STABLE AS $$
     COUNT(DISTINCT i.buyer_id),
     COUNT(DISTINCT i.tanggal)
   FROM v_penjualan_item i
-  WHERE fn_lolos_filter(i.tanggal, i.hari_ke, i.status_payment, i.band_id, i.member_id,
-                        p_dari, p_sampai, p_status, p_hari, p_band_id, p_member_id);
+  WHERE fn_lolos_filter(i.tanggal, i.hari_ke, i.status_payment, i.band_id, i.member_id, i.batch_id, i.jenis_stok,
+                        p_dari, p_sampai, p_status, p_hari, p_band_id, p_member_id, p_batch_id, p_jenis);
 $$;
 
 
@@ -209,7 +234,8 @@ $$;
 DROP FUNCTION IF EXISTS fn_laporan_harian(DATE, DATE, TEXT, INT[], INT, INT);
 CREATE FUNCTION fn_laporan_harian(
   p_dari DATE, p_sampai DATE, p_status TEXT DEFAULT 'PAID', p_hari INT[] DEFAULT NULL,
-  p_band_id INT DEFAULT NULL, p_member_id INT DEFAULT NULL
+  p_band_id INT DEFAULT NULL, p_member_id INT DEFAULT NULL,
+  p_batch_id INT DEFAULT NULL, p_jenis TEXT DEFAULT NULL
 ) RETURNS TABLE (
   tanggal          DATE,
   nama_hari        TEXT,
@@ -230,8 +256,8 @@ LANGUAGE sql STABLE AS $$
            SUM(i.jumlah_barang)       AS total_barang,
            SUM(i.subtotal)            AS total_pendapatan
     FROM v_penjualan_item i
-    WHERE fn_lolos_filter(i.tanggal, i.hari_ke, i.status_payment, i.band_id, i.member_id,
-                          p_dari, p_sampai, p_status, p_hari, p_band_id, p_member_id)
+    WHERE fn_lolos_filter(i.tanggal, i.hari_ke, i.status_payment, i.band_id, i.member_id, i.batch_id, i.jenis_stok,
+                          p_dari, p_sampai, p_status, p_hari, p_band_id, p_member_id, p_batch_id, p_jenis)
     GROUP BY i.tanggal
   )
   SELECT k.tanggal,
@@ -251,7 +277,8 @@ $$;
 --     LAG() OVER w  : omzet bulan sebelumnya pada baris yang sama → pertumbuhan %
 CREATE FUNCTION fn_laporan_bulanan(
   p_dari DATE, p_sampai DATE, p_status TEXT DEFAULT 'PAID', p_hari INT[] DEFAULT NULL,
-  p_band_id INT DEFAULT NULL, p_member_id INT DEFAULT NULL
+  p_band_id INT DEFAULT NULL, p_member_id INT DEFAULT NULL,
+  p_batch_id INT DEFAULT NULL, p_jenis TEXT DEFAULT NULL
 ) RETURNS TABLE (
   bulan              DATE,
   nama_bulan         TEXT,
@@ -277,8 +304,8 @@ LANGUAGE sql STABLE AS $$
            COALESCE(SUM(i.subtotal) FILTER (WHERE i.status_payment = 'PAID'), 0) AS sudah_dibayar,
            COUNT(DISTINCT i.buyer_id)                                    AS buyer_unik
     FROM v_penjualan_item i
-    WHERE fn_lolos_filter(i.tanggal, i.hari_ke, i.status_payment, i.band_id, i.member_id,
-                          p_dari, p_sampai, p_status, p_hari, p_band_id, p_member_id)
+    WHERE fn_lolos_filter(i.tanggal, i.hari_ke, i.status_payment, i.band_id, i.member_id, i.batch_id, i.jenis_stok,
+                          p_dari, p_sampai, p_status, p_hari, p_band_id, p_member_id, p_batch_id, p_jenis)
     GROUP BY 1
   ),
   gabung AS (
@@ -317,7 +344,8 @@ $$;
 DROP FUNCTION IF EXISTS fn_laporan_mingguan(DATE, DATE, TEXT, INT[], INT, INT);
 CREATE FUNCTION fn_laporan_mingguan(
   p_dari DATE, p_sampai DATE, p_status TEXT DEFAULT 'PAID', p_hari INT[] DEFAULT NULL,
-  p_band_id INT DEFAULT NULL, p_member_id INT DEFAULT NULL
+  p_band_id INT DEFAULT NULL, p_member_id INT DEFAULT NULL,
+  p_batch_id INT DEFAULT NULL, p_jenis TEXT DEFAULT NULL
 ) RETURNS TABLE (
   awal_minggu        DATE,
   akhir_minggu       DATE,
@@ -345,8 +373,8 @@ LANGUAGE sql STABLE AS $$
            COALESCE(SUM(i.subtotal) FILTER (WHERE i.status_payment = 'PAID'), 0) AS sudah_dibayar,
            COUNT(DISTINCT i.buyer_id)                                    AS buyer_unik
     FROM v_penjualan_item i
-    WHERE fn_lolos_filter(i.tanggal, i.hari_ke, i.status_payment, i.band_id, i.member_id,
-                          p_dari, p_sampai, p_status, p_hari, p_band_id, p_member_id)
+    WHERE fn_lolos_filter(i.tanggal, i.hari_ke, i.status_payment, i.band_id, i.member_id, i.batch_id, i.jenis_stok,
+                          p_dari, p_sampai, p_status, p_hari, p_band_id, p_member_id, p_batch_id, p_jenis)
     GROUP BY 1
   ),
   gabung AS (
@@ -388,7 +416,8 @@ $$;
 DROP FUNCTION IF EXISTS fn_laporan_per_hari(DATE, DATE, TEXT, INT[], INT, INT);
 CREATE FUNCTION fn_laporan_per_hari(
   p_dari DATE, p_sampai DATE, p_status TEXT DEFAULT 'PAID', p_hari INT[] DEFAULT NULL,
-  p_band_id INT DEFAULT NULL, p_member_id INT DEFAULT NULL
+  p_band_id INT DEFAULT NULL, p_member_id INT DEFAULT NULL,
+  p_batch_id INT DEFAULT NULL, p_jenis TEXT DEFAULT NULL
 ) RETURNS TABLE (
   hari_ke          INT,
   nama_hari        TEXT,
@@ -403,8 +432,8 @@ LANGUAGE sql STABLE AS $$
   FROM generate_series(1, 7) AS h(hari_ke)
   LEFT JOIN v_penjualan_item i
          ON i.hari_ke = h.hari_ke
-        AND fn_lolos_filter(i.tanggal, i.hari_ke, i.status_payment, i.band_id, i.member_id,
-                            p_dari, p_sampai, p_status, p_hari, p_band_id, p_member_id)
+        AND fn_lolos_filter(i.tanggal, i.hari_ke, i.status_payment, i.band_id, i.member_id, i.batch_id, i.jenis_stok,
+                            p_dari, p_sampai, p_status, p_hari, p_band_id, p_member_id, p_batch_id, p_jenis)
   WHERE p_hari IS NULL OR cardinality(p_hari) = 0 OR h.hari_ke = ANY (p_hari)
   GROUP BY h.hari_ke
   ORDER BY h.hari_ke;
@@ -415,7 +444,8 @@ $$;
 DROP FUNCTION IF EXISTS fn_laporan_produk_terlaris(DATE, DATE, TEXT, INT[], INT, INT, INT);
 CREATE FUNCTION fn_laporan_produk_terlaris(
   p_dari DATE, p_sampai DATE, p_status TEXT DEFAULT 'PAID', p_hari INT[] DEFAULT NULL,
-  p_band_id INT DEFAULT NULL, p_member_id INT DEFAULT NULL, p_limit INT DEFAULT 10
+  p_band_id INT DEFAULT NULL, p_member_id INT DEFAULT NULL,
+  p_batch_id INT DEFAULT NULL, p_jenis TEXT DEFAULT NULL, p_limit INT DEFAULT 10
 ) RETURNS TABLE (
   product_id       INT,
   nama_barang      TEXT,
@@ -430,8 +460,8 @@ LANGUAGE sql STABLE AS $$
          COUNT(DISTINCT i.order_id),
          SUM(i.subtotal)
   FROM v_penjualan_item i
-  WHERE fn_lolos_filter(i.tanggal, i.hari_ke, i.status_payment, i.band_id, i.member_id,
-                        p_dari, p_sampai, p_status, p_hari, p_band_id, p_member_id)
+  WHERE fn_lolos_filter(i.tanggal, i.hari_ke, i.status_payment, i.band_id, i.member_id, i.batch_id, i.jenis_stok,
+                        p_dari, p_sampai, p_status, p_hari, p_band_id, p_member_id, p_batch_id, p_jenis)
   GROUP BY i.product_id, i.nama_barang
   ORDER BY 3 DESC, 5 DESC
   LIMIT p_limit;
@@ -445,7 +475,8 @@ $$;
 --     Subquery skalar total_pesanan dipakai sebagai pembagi persentase.
 CREATE FUNCTION fn_laporan_per_metode(
   p_dari DATE, p_sampai DATE, p_status TEXT DEFAULT 'PAID', p_hari INT[] DEFAULT NULL,
-  p_band_id INT DEFAULT NULL, p_member_id INT DEFAULT NULL
+  p_band_id INT DEFAULT NULL, p_member_id INT DEFAULT NULL,
+  p_batch_id INT DEFAULT NULL, p_jenis TEXT DEFAULT NULL
 ) RETURNS TABLE (
   nama_metode      TEXT,
   jumlah_pesanan   BIGINT,
@@ -456,8 +487,8 @@ LANGUAGE sql STABLE AS $$
   WITH jual AS (
     SELECT i.order_id, i.metode_id, i.subtotal
     FROM v_penjualan_item i
-    WHERE fn_lolos_filter(i.tanggal, i.hari_ke, i.status_payment, i.band_id, i.member_id,
-                          p_dari, p_sampai, p_status, p_hari, p_band_id, p_member_id)
+    WHERE fn_lolos_filter(i.tanggal, i.hari_ke, i.status_payment, i.band_id, i.member_id, i.batch_id, i.jenis_stok,
+                          p_dari, p_sampai, p_status, p_hari, p_band_id, p_member_id, p_batch_id, p_jenis)
   ),
   per_metode AS (
     SELECT metode_id, COUNT(DISTINCT order_id) AS jumlah_pesanan, SUM(subtotal) AS total_pendapatan
@@ -495,7 +526,8 @@ $$;
 --     Subquery berkorelasi: produk terlaris milik idol tersebut
 CREATE FUNCTION fn_laporan_per_member(
   p_dari DATE, p_sampai DATE, p_status TEXT DEFAULT 'PAID', p_hari INT[] DEFAULT NULL,
-  p_band_id INT DEFAULT NULL, p_member_id INT DEFAULT NULL
+  p_band_id INT DEFAULT NULL, p_member_id INT DEFAULT NULL,
+  p_batch_id INT DEFAULT NULL, p_jenis TEXT DEFAULT NULL
 ) RETURNS TABLE (
   peringkat         BIGINT,
   band_id           INT,
@@ -516,8 +548,8 @@ LANGUAGE sql STABLE AS $$
   WITH jual AS (
     SELECT i.*
     FROM v_penjualan_item i
-    WHERE fn_lolos_filter(i.tanggal, i.hari_ke, i.status_payment, i.band_id, i.member_id,
-                          p_dari, p_sampai, p_status, p_hari, p_band_id, p_member_id)
+    WHERE fn_lolos_filter(i.tanggal, i.hari_ke, i.status_payment, i.band_id, i.member_id, i.batch_id, i.jenis_stok,
+                          p_dari, p_sampai, p_status, p_hari, p_band_id, p_member_id, p_batch_id, p_jenis)
   ),
   idol AS (
     -- member sungguhan
@@ -573,7 +605,8 @@ $$;
 DROP FUNCTION IF EXISTS fn_laporan_detail(DATE, DATE, TEXT, INT[], INT, INT);
 CREATE FUNCTION fn_laporan_detail(
   p_dari DATE, p_sampai DATE, p_status TEXT DEFAULT 'PAID', p_hari INT[] DEFAULT NULL,
-  p_band_id INT DEFAULT NULL, p_member_id INT DEFAULT NULL
+  p_band_id INT DEFAULT NULL, p_member_id INT DEFAULT NULL,
+  p_batch_id INT DEFAULT NULL, p_jenis TEXT DEFAULT NULL
 ) RETURNS TABLE (
   order_id       INT,
   tanggal        DATE,
@@ -586,20 +619,139 @@ CREATE FUNCTION fn_laporan_detail(
   nama_metode    TEXT,
   status_payment TEXT,
   is_dummy       BOOLEAN,
-  kode_pesanan   TEXT
+  kode_pesanan   TEXT,
+  batch_id       INT,
+  barang_po      BIGINT,
+  barang_ready   BIGINT
 )
 LANGUAGE sql STABLE AS $$
   SELECT i.order_id, i.tanggal, i.nama_hari, i.nama_buyer::text, i.no_batch::text,
          string_agg(i.nama_barang || ' x' || i.jumlah_barang, ', ' ORDER BY i.detail_id),
          SUM(i.jumlah_barang),
          SUM(i.subtotal),
-         i.nama_metode::text, i.status_payment::text, i.is_dummy, i.kode_pesanan::text
+         i.nama_metode::text, i.status_payment::text, i.is_dummy, i.kode_pesanan::text,
+         i.batch_id,
+         COALESCE(SUM(i.jumlah_barang) FILTER (WHERE i.jenis_stok = 'PO'), 0),
+         COALESCE(SUM(i.jumlah_barang) FILTER (WHERE i.jenis_stok = 'READY'), 0)
   FROM v_penjualan_item i
-  WHERE fn_lolos_filter(i.tanggal, i.hari_ke, i.status_payment, i.band_id, i.member_id,
-                        p_dari, p_sampai, p_status, p_hari, p_band_id, p_member_id)
+  WHERE fn_lolos_filter(i.tanggal, i.hari_ke, i.status_payment, i.band_id, i.member_id, i.batch_id, i.jenis_stok,
+                        p_dari, p_sampai, p_status, p_hari, p_band_id, p_member_id, p_batch_id, p_jenis)
   GROUP BY i.order_id, i.tanggal_pesanan, i.tanggal, i.nama_hari, i.nama_buyer, i.no_batch,
-           i.nama_metode, i.status_payment, i.is_dummy, i.kode_pesanan
+           i.nama_metode, i.status_payment, i.is_dummy, i.kode_pesanan, i.batch_id
   ORDER BY i.tanggal_pesanan DESC, i.order_id DESC;
+$$;
+
+
+-- 4i. Pre-Order vs Ready Stock
+--     Jenis diambil dari detail_pesanan.jenis_stok (jenis saat barang dibeli).
+--     CTE jenis (VALUES) menjaga kedua baris tetap muncul walau nilainya 0.
+CREATE FUNCTION fn_laporan_jenis_stok(
+  p_dari DATE, p_sampai DATE, p_status TEXT DEFAULT 'PAID', p_hari INT[] DEFAULT NULL,
+  p_band_id INT DEFAULT NULL, p_member_id INT DEFAULT NULL,
+  p_batch_id INT DEFAULT NULL, p_jenis TEXT DEFAULT NULL
+) RETURNS TABLE (
+  jenis_stok        TEXT,
+  label             TEXT,
+  jumlah_pesanan    BIGINT,
+  total_barang      BIGINT,
+  total_pendapatan  NUMERIC,
+  sudah_dibayar     NUMERIC,
+  persen_barang     NUMERIC,
+  persen_pendapatan NUMERIC
+)
+LANGUAGE sql STABLE AS $$
+  WITH jenis(kode, label, urut) AS (
+    VALUES ('PO', 'Pre-Order', 1), ('READY', 'Ready Stock', 2)
+  ),
+  jual AS (
+    SELECT i.*
+    FROM v_penjualan_item i
+    WHERE fn_lolos_filter(i.tanggal, i.hari_ke, i.status_payment, i.band_id, i.member_id, i.batch_id, i.jenis_stok,
+                          p_dari, p_sampai, p_status, p_hari, p_band_id, p_member_id, p_batch_id, p_jenis)
+  ),
+  total AS (
+    SELECT SUM(jumlah_barang) AS barang, SUM(subtotal) AS pendapatan FROM jual
+  )
+  SELECT k.kode,
+         k.label,
+         COUNT(DISTINCT j.order_id),
+         COALESCE(SUM(j.jumlah_barang), 0),
+         COALESCE(SUM(j.subtotal), 0),
+         COALESCE(SUM(j.subtotal) FILTER (WHERE j.status_payment = 'PAID'), 0),
+         COALESCE(ROUND(100.0 * SUM(j.jumlah_barang) / NULLIF((SELECT barang FROM total), 0), 1), 0),
+         COALESCE(ROUND(100.0 * SUM(j.subtotal) / NULLIF((SELECT pendapatan FROM total), 0), 1), 0)
+  FROM jenis k
+  LEFT JOIN jual j ON j.jenis_stok = k.kode
+  GROUP BY k.kode, k.label, k.urut
+  ORDER BY k.urut;
+$$;
+
+
+-- 4j. Penjualan per batch
+--     Satu baris per batch yang punya penjualan sesuai filter. Batch → region &
+--     status pengiriman lewat JOIN; FILTER memisahkan Pre-Order/Ready Stock dan
+--     uang yang sudah/belum dibayar dalam satu kali baca. Karena batch_id adalah
+--     PRIMARY KEY, kolom batch lain boleh dipilih tanpa ikut GROUP BY.
+CREATE FUNCTION fn_laporan_per_batch(
+  p_dari DATE, p_sampai DATE, p_status TEXT DEFAULT 'PAID', p_hari INT[] DEFAULT NULL,
+  p_band_id INT DEFAULT NULL, p_member_id INT DEFAULT NULL,
+  p_batch_id INT DEFAULT NULL, p_jenis TEXT DEFAULT NULL
+) RETURNS TABLE (
+  batch_id          INT,
+  no_batch          TEXT,
+  nama_region       TEXT,
+  status_pengiriman TEXT,
+  is_active         BOOLEAN,
+  mulai_po          DATE,
+  tutup_po          DATE,
+  pesanan_pertama   DATE,
+  pesanan_terakhir  DATE,
+  jumlah_pesanan    BIGINT,
+  buyer_unik        BIGINT,
+  total_barang      BIGINT,
+  barang_po         BIGINT,
+  barang_ready      BIGINT,
+  total_pendapatan  NUMERIC,
+  pendapatan_po     NUMERIC,
+  pendapatan_ready  NUMERIC,
+  sudah_dibayar     NUMERIC,
+  belum_dibayar     NUMERIC,
+  kontribusi_persen NUMERIC
+)
+LANGUAGE sql STABLE AS $$
+  WITH jual AS (
+    SELECT i.*
+    FROM v_penjualan_item i
+    WHERE fn_lolos_filter(i.tanggal, i.hari_ke, i.status_payment, i.band_id, i.member_id, i.batch_id, i.jenis_stok,
+                          p_dari, p_sampai, p_status, p_hari, p_band_id, p_member_id, p_batch_id, p_jenis)
+  )
+  SELECT
+    b.batch_id,
+    b.no_batch::text,
+    COALESCE(r.nama_region, '-')::text,
+    COALESCE(s.nama_status, '-')::text,
+    b.is_active,
+    b.tanggal_batch,
+    (b.deadline_po AT TIME ZONE 'Asia/Jakarta')::date,
+    MIN(j.tanggal),
+    MAX(j.tanggal),
+    COUNT(DISTINCT j.order_id),
+    COUNT(DISTINCT j.buyer_id),
+    SUM(j.jumlah_barang),
+    COALESCE(SUM(j.jumlah_barang) FILTER (WHERE j.jenis_stok = 'PO'), 0),
+    COALESCE(SUM(j.jumlah_barang) FILTER (WHERE j.jenis_stok = 'READY'), 0),
+    SUM(j.subtotal),
+    COALESCE(SUM(j.subtotal) FILTER (WHERE j.jenis_stok = 'PO'), 0),
+    COALESCE(SUM(j.subtotal) FILTER (WHERE j.jenis_stok = 'READY'), 0),
+    COALESCE(SUM(j.subtotal) FILTER (WHERE j.status_payment = 'PAID'), 0),
+    COALESCE(SUM(j.subtotal) FILTER (WHERE j.status_payment <> 'PAID'), 0),
+    ROUND(100.0 * SUM(j.subtotal) / NULLIF((SELECT SUM(subtotal) FROM jual), 0), 1)
+  FROM batch b
+  JOIN jual j                 ON j.batch_id  = b.batch_id
+  LEFT JOIN region        r   ON r.region_id = b.region_id
+  LEFT JOIN status_barang s   ON s.status_id = b.status_id
+  GROUP BY b.batch_id, r.nama_region, s.nama_status
+  ORDER BY b.tanggal_batch DESC NULLS LAST, b.batch_id DESC;
 $$;
 
 
@@ -621,4 +773,14 @@ $$;
 --          (SELECT member_id FROM member WHERE nama_member = 'MINWOOK'));
 --
 -- Hanya barang grup/set (tanpa member), 5 produk terlaris:
---   SELECT * FROM fn_laporan_produk_terlaris('2026-01-01', '2026-12-31', 'PAID', NULL, NULL, 0, 5);
+--   SELECT * FROM fn_laporan_produk_terlaris('2026-01-01', '2026-12-31', 'PAID',
+--          p_member_id => 0, p_limit => 5);;
+--
+-- Pre-Order vs Ready Stock sepanjang 2026, semua status:
+--   SELECT * FROM fn_laporan_jenis_stok('2026-01-01', '2026-12-31', 'SEMUA');
+--
+-- Penjualan per batch 2026, hanya barang Ready Stock:
+--   SELECT * FROM fn_laporan_per_batch('2026-01-01', '2026-12-31', 'SEMUA', p_jenis => 'READY');
+--
+-- Seluruh laporan untuk satu batch saja (mis. batch_id 4):
+--   SELECT * FROM fn_laporan_ringkasan('2026-01-01', '2026-12-31', 'SEMUA', p_batch_id => 4);

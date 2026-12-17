@@ -25,7 +25,7 @@ DROP VIEW IF EXISTS v_piutang;
 -- Subquery di FROM (t) menjumlahkan kartu per produk SATU KALI; FILTER memisahkan
 -- kartu dari pesanan PAID dan UNPAID tanpa query terpisah. LEFT JOIN menjaga
 -- produk yang belum pernah dipesan tetap muncul. Pesanan UNPAID ikut mengurangi
--- sisa stok karena slotnya sudah dipegang buyer. Sisa minus = overbooking.
+-- sisa stok karena stoknya sudah dipegang buyer. Sisa minus = overbooking.
 CREATE VIEW v_laporan_stok AS
 SELECT
   p.product_id,

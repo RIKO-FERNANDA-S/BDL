@@ -9,51 +9,110 @@ import './FigmaAdmin.css'
 
 const ACTIVITY_META = {
   overview: {
-    eyebrow: 'Ringkasan',
-    title: 'Ringkasan Dashboard',
-    desc: 'Pantau jumlah grup, photocard katalog, koneksi Supabase, dan buka aktivitas admin dengan cepat.',
+    title: 'Ringkasan',
+    desc: 'Gambaran singkat toko. Pilih pekerjaan di bawah atau dari menu kiri.',
   },
   catalog: {
-    eyebrow: 'Manajemen Katalog',
     title: 'Daftar Photocard',
-    desc: 'Geser baris atau gunakan panah untuk mengatur urutan katalog. Klik Edit untuk mengubah status dan jumlah stok.',
+    desc: 'Kartu yang tampil di website, langsung dari database. Atur urutan dengan tombol panah, lalu klik Edit untuk mengubah harga, status, atau sisa stok.',
   },
   create: {
-    eyebrow: 'Input Katalog',
-    title: 'Tambah Grup & Photocard',
-    desc: 'Tambahkan grup baru untuk filter katalog dan tambahkan kartu Ready Stock atau Pre-Order.',
+    title: 'Tambah Grup & Kartu',
+    desc: 'Tambahkan grup K-Pop baru atau kartu baru ke katalog website.',
   },
   'db-products': {
-    eyebrow: 'Database Supabase',
     title: 'Kelola Produk (CRUD)',
-    desc: 'Tambah, cari, dan perbarui produk di Supabase: nama, harga, stok awal (kuota slot), serta band & member-nya.',
+    desc: 'Ubah nama, harga, stok awal, atau idol produk. Tombol Simpan aktif setelah ada yang diubah. Centang "Tampil di katalog website" untuk menampilkan produk di halaman utama.',
   },
   'db-batches': {
-    eyebrow: 'Database Supabase',
     title: 'Kelola Batch PO (CRUD)',
-    desc: 'Atur batch pre-order, region asal, status pengiriman, nomor resi, dan tanggal hitung mundur landing page.',
+    desc: 'Atur status pengiriman, nomor resi, dan tanggal tutup PO setiap batch.',
   },
   'db-buyers': {
-    eyebrow: 'Database Supabase',
     title: 'Kelola Buyer (CRUD)',
-    desc: 'Tambah, cari, perbarui kontak, dan kelola data pembeli yang tersimpan di Supabase.',
+    desc: 'Data kontak pembeli. Ubah lalu klik Simpan.',
   },
   'db-orders': {
-    eyebrow: 'Database Supabase',
     title: 'Kelola Pesanan (CRUD)',
-    desc: 'Pantau pesanan masuk, perbarui status pembayaran PAID/UNPAID, metode bayar, dan buat pesanan baru.',
+    desc: 'Tandai pesanan yang sudah dibayar dan pilih metode bayarnya, lalu klik Simpan.',
   },
   'db-laporan-toko': {
-    eyebrow: 'Database Supabase',
     title: 'Laporan Toko',
-    desc: 'Pantau stok yang hampir habis, rekap uang per batch, daftar pembeli yang belum lunas, dan pembeli paling setia.',
+    desc: 'Stok yang hampir habis, uang per batch, pembeli yang belum lunas, dan pembeli teratas.',
   },
   'db-laporan': {
-    eyebrow: 'Database Supabase',
     title: 'Laporan Penjualan',
-    desc: 'Lihat hasil penjualan per hari, bulan, atau tahun. Pilih periodenya, saring per band atau member bila perlu, lalu cetak atau unduh sebagai file Excel.',
+    desc: 'Pilih periode, saring per band atau member bila perlu, lalu unduh sebagai PDF atau Excel.',
   },
 }
+
+// ── Komponen kecil untuk form & daftar data ───────────────────
+// Label selalu terlihat di form tambah. Di daftar, label tiap sel hanya
+// muncul di layar kecil (di layar lebar judul kolom sudah ada di atas).
+function Field({ label, children, className = '' }) {
+  return (
+    <label className={`admin-field ${className}`}>
+      <span className="admin-field-label">{label}</span>
+      {children}
+    </label>
+  )
+}
+
+function SearchBar({ value, onChange, onSubmit, onReset, busy, placeholder }) {
+  return (
+    <form onSubmit={onSubmit} className="admin-search" role="search">
+      <input
+        type="search"
+        className="admin-db-input"
+        placeholder={placeholder}
+        aria-label={placeholder}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+      />
+      <button type="submit" className="figma-admin-btn-secondary" disabled={busy}>
+        {busy ? 'Mencari…' : 'Cari'}
+      </button>
+      {value && (
+        <button type="button" className="admin-link-btn" onClick={onReset}>
+          Hapus pencarian
+        </button>
+      )}
+    </form>
+  )
+}
+
+// Jumlah baris yang tampil dibanding total di database
+function ListCount({ shown, total, unit }) {
+  const semua = total == null || shown >= total
+  return (
+    <p className="admin-list-count">
+      {semua
+        ? `${shown} ${unit}`
+        : `Menampilkan ${shown} dari ${total} ${unit} (hasil pencarian)`}
+    </p>
+  )
+}
+
+function RowActions({ dirty, saving, deleting, disabled, onSave, onDelete }) {
+  return (
+    <div className="admin-row-actions">
+      <button
+        type="button"
+        className={`admin-btn-save ${dirty ? 'is-dirty' : ''}`}
+        onClick={onSave}
+        disabled={!dirty || saving || deleting || disabled}
+        title={dirty ? 'Simpan perubahan' : 'Belum ada perubahan'}
+      >
+        {saving ? 'Menyimpan…' : 'Simpan'}
+      </button>
+      <button type="button" className="admin-btn-delete" onClick={onDelete} disabled={saving || deleting || disabled}>
+        {deleting ? 'Menghapus…' : 'Hapus'}
+      </button>
+    </div>
+  )
+}
+
+const rupiahAdmin = (n) => 'Rp' + Number(n || 0).toLocaleString('id-ID')
 
 function SidebarIcon({ id }) {
   switch (id) {
@@ -212,16 +271,17 @@ export default function FigmaAdmin() {
     logout,
     groups,
     catalogCards,
-    getCardSlot,
+    getCardStok,
     updateCard,
     reorderCards,
     addGroup,
     deleteGroup,
     addCard,
     deleteCard,
-    resetToDefault,
+    katalogStatus,
+    refreshKatalog,
+    setProdukTampil,
     ADMIN_CREDENTIALS,
-    apiBaseUrl,
     apiStatus,
     apiError,
     dbInfo,
@@ -381,7 +441,7 @@ export default function FigmaAdmin() {
         delete next[prod.product_id]
         return next
       })
-      showDbFeedback('success', `Produk #${prod.product_id} berhasil diperbarui.`)
+      showDbFeedback('success', `Produk "${prod.nama_barang}" berhasil diperbarui.`)
     } catch (err) {
       showDbFeedback('error', err?.message || 'Gagal memperbarui produk')
     } finally {
@@ -389,12 +449,22 @@ export default function FigmaAdmin() {
     }
   }
 
+  // Tampilkan / sembunyikan produk di katalog website (langsung tersimpan)
+  const handleToggleTampil = async (prod, tampil) => {
+    setBusyKey(`prod-tampil-${prod.product_id}`)
+    try {
+      await setProdukTampil(prod.product_id, tampil)
+    } finally {
+      setBusyKey(null)
+    }
+  }
+
   const handleDeleteProduct = async (prod) => {
-    if (!window.confirm(`Hapus produk "${prod.nama_barang}" (#${prod.product_id}) dari Supabase?`)) return
+    if (!window.confirm(`Hapus produk "${prod.nama_barang}" dari database?`)) return
     setBusyKey(`prod-del-${prod.product_id}`)
     try {
       await deleteDbProduct(prod.product_id)
-      showDbFeedback('success', `Produk #${prod.product_id} berhasil dihapus dari Supabase.`)
+      showDbFeedback('success', `Produk "${prod.nama_barang}" berhasil dihapus.`)
     } catch (err) {
       showDbFeedback('error', err?.message || 'Gagal menghapus produk')
     } finally {
@@ -554,7 +624,12 @@ export default function FigmaAdmin() {
         no_hp: draft.no_hp !== undefined ? draft.no_hp : buyer.no_hp,
         email: draft.email !== undefined ? draft.email : buyer.email,
       })
-      showDbFeedback('success', `Buyer #${buyer.buyer_id} berhasil diperbarui.`)
+      setBuyerDrafts((prev) => {
+        const next = { ...prev }
+        delete next[buyer.buyer_id]
+        return next
+      })
+      showDbFeedback('success', `Buyer "${buyer.nama_buyer}" berhasil diperbarui.`)
     } catch (err) {
       showDbFeedback('error', err?.message || 'Gagal memperbarui buyer')
     } finally {
@@ -563,11 +638,11 @@ export default function FigmaAdmin() {
   }
 
   const handleDeleteBuyer = async (buyer) => {
-    if (!window.confirm(`Hapus buyer "${buyer.nama_buyer}" (#${buyer.buyer_id})?`)) return
+    if (!window.confirm(`Hapus buyer "${buyer.nama_buyer}"?`)) return
     setBusyKey(`buyer-del-${buyer.buyer_id}`)
     try {
       await deleteDbBuyer(buyer.buyer_id)
-      showDbFeedback('success', `Buyer #${buyer.buyer_id} berhasil dihapus.`)
+      showDbFeedback('success', `Buyer "${buyer.nama_buyer}" berhasil dihapus.`)
     } catch (err) {
       showDbFeedback('error', err?.message || 'Gagal menghapus buyer')
     } finally {
@@ -596,6 +671,7 @@ export default function FigmaAdmin() {
     try {
       await createDbOrder({
         nama_buyer: newOrderBuyer.trim(),
+        ...(activeBatch?.batch_id ? { batch_id: activeBatch.batch_id } : {}),
         items: [
           {
             nama_barang: newOrderProductName.trim(),
@@ -626,7 +702,12 @@ export default function FigmaAdmin() {
         metode_id: Number(metodeId),
         status_payment: statusPayment,
       })
-      showDbFeedback('success', `Pesanan #${order.order_id} berhasil diperbarui (${statusPayment}).`)
+      setOrderDrafts((prev) => {
+        const next = { ...prev }
+        delete next[order.order_id]
+        return next
+      })
+      showDbFeedback('success', `Pesanan ${order.kode_pesanan || ''} (${order.nama_buyer}) disimpan: ${statusPayment === 'PAID' ? 'lunas' : 'belum lunas'}.`)
     } catch (err) {
       showDbFeedback('error', err?.message || 'Gagal memperbarui pesanan')
     } finally {
@@ -635,11 +716,11 @@ export default function FigmaAdmin() {
   }
 
   const handleDeleteOrder = async (order) => {
-    if (!window.confirm(`Hapus pesanan #${order.order_id} (${order.nama_buyer}) dari Supabase?`)) return
+    if (!window.confirm(`Hapus pesanan ${order.kode_pesanan || ''} (${order.nama_buyer}) dari database?`)) return
     setBusyKey(`order-del-${order.order_id}`)
     try {
       await deleteDbOrder(order.order_id)
-      showDbFeedback('success', `Pesanan #${order.order_id} berhasil dihapus dari Supabase.`)
+      showDbFeedback('success', `Pesanan ${order.kode_pesanan || ''} (${order.nama_buyer}) berhasil dihapus.`)
     } catch (err) {
       showDbFeedback('error', err?.message || 'Gagal menghapus pesanan')
     } finally {
@@ -673,22 +754,23 @@ export default function FigmaAdmin() {
   const [groupName, setGroupName] = useState('')
   const [groupFullName, setGroupFullName] = useState('')
 
-  // State Form Tambah Photocard
-  const [selectedGroup, setSelectedGroup] = useState('CYE')
+  // State Form Tambah Photocard (selectedGroup = band_id)
+  const [selectedGroup, setSelectedGroup] = useState('')
   const [memberName, setMemberName] = useState('')
   const [edition, setEdition] = useState('')
   const [cardStatus, setCardStatus] = useState('Ready Stock')
-  const [slots, setSlots] = useState('10')
+  const [stok, setStok] = useState('10')
   const [price, setPrice] = useState('18000')
   const [imageUrl, setImageUrl] = useState('')
-  const [imagePreview, setImagePreview] = useState(null)
+  const [katalogBusy, setKatalogBusy] = useState(false)
 
   // State Edit Modal
   const [editingCard, setEditingCard] = useState(null)
   const [editStatus, setEditStatus] = useState('Ready Stock')
-  const [editSlots, setEditSlots] = useState(10)
+  const [editStok, setEditStok] = useState(10)
   const [editPrice, setEditPrice] = useState(18000)
   const [editEdition, setEditEdition] = useState('')
+  const [editGambar, setEditGambar] = useState('')
 
   // Reordering (Drag & Drop) State
   const dragItem = useRef(null)
@@ -755,12 +837,13 @@ export default function FigmaAdmin() {
   }
 
   const handleOpenEdit = (card) => {
-    const currentSlots = getCardSlot(card.id)
     setEditingCard(card)
     setEditStatus(card.status || 'Ready Stock')
-    setEditSlots(currentSlots)
+    // Sisa stok asli dari database (Pre-Order juga punya angka stok, hanya tidak ditampilkan di website)
+    setEditStok(card.sisaStok ?? getCardStok(card.id))
     setEditPrice(card.price || 18000)
     setEditEdition(card.edition || '')
+    setEditGambar(card.gambarUrl || '')
   }
 
   const handleCloseEdit = () => {
@@ -780,103 +863,99 @@ export default function FigmaAdmin() {
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [editingCard, isMobileSidebarOpen])
 
-  const handleSaveEdit = (e) => {
+  const handleSaveEdit = async (e) => {
     e.preventDefault()
-    if (!editingCard) return
-    updateCard(editingCard.id, {
+    if (!editingCard || katalogBusy) return
+    setKatalogBusy(true)
+    const ok = await updateCard(editingCard.id, {
       status: editStatus,
-      slots: Math.max(0, parseInt(editSlots, 10) || 0),
+      stok: Math.max(0, parseInt(editStok, 10) || 0),
       price: Math.max(1000, parseInt(editPrice, 10) || 1000),
       edition: editEdition.trim() || editingCard.edition,
+      gambarUrl: editGambar.trim(),
     })
-    setEditingCard(null)
+    setKatalogBusy(false)
+    if (ok) setEditingCard(null)
   }
 
-  const handleAdjustEditSlot = (delta) => {
-    setEditSlots((prev) => Math.max(0, Number(prev) + delta))
+  const handleAdjustEditStok = (delta) => {
+    setEditStok((prev) => Math.max(0, Number(prev) + delta))
   }
 
-  const fileInputRef = useRef(null)
-
-  const handleFileUpload = (e) => {
-    const file = e.target.files?.[0]
-    if (file) {
-      const reader = new FileReader()
-      reader.onload = () => {
-        setImagePreview(reader.result)
-        setImageUrl(reader.result)
-      }
-      reader.readAsDataURL(file)
-    }
-  }
-
-  const handleAddGroupSubmit = (e) => {
+  const handleAddGroupSubmit = async (e) => {
     e.preventDefault()
     if (!groupName.trim()) {
       alert('Nama grup tidak boleh kosong!')
       return
     }
-    const success = addGroup({
+    if (katalogBusy) return
+    setKatalogBusy(true)
+    const success = await addGroup({
       name: groupName.trim(),
       fullName: groupFullName.trim() || groupName.trim(),
     })
+    setKatalogBusy(false)
     if (success) {
       setGroupName('')
       setGroupFullName('')
     }
   }
 
-  const handleAddCardSubmit = (e) => {
+  const handleAddCardSubmit = async (e) => {
     e.preventDefault()
     if (!memberName.trim()) {
       alert('Nama member tidak boleh kosong!')
       return
     }
-    if (!selectedGroup) {
+    const bandId = Number(selectedGroup || groups[0]?.bandId)
+    if (!bandId) {
       alert('Pilih grup terlebih dahulu!')
       return
     }
-    const parsedSlots = parseInt(slots, 10) || 10
-    const parsedPrice = parseInt(price, 10) || 18000
-    const success = addCard({
+    if (katalogBusy) return
+    setKatalogBusy(true)
+    const success = await addCard({
+      bandId,
       name: memberName.trim(),
-      group: selectedGroup,
       edition: edition.trim() || 'Photocard Album Ver. A',
       status: cardStatus,
-      slots: parsedSlots,
-      stock: parsedSlots,
-      price: parsedPrice,
-      image: imageUrl || imagePreview || null,
+      stok: Math.max(0, parseInt(stok, 10) || 0),
+      price: parseInt(price, 10) || 18000,
+      gambarUrl: imageUrl.trim(),
     })
+    setKatalogBusy(false)
     if (success) {
       setMemberName('')
       setEdition('')
-      setSlots('10')
+      setStok('10')
       setPrice('18000')
       setImageUrl('')
-      setImagePreview(null)
-      if (fileInputRef.current) fileInputRef.current.value = ''
     }
   }
 
   const sidebarGroups = [
     {
-      label: 'Katalog Toko',
+      label: 'Website',
       items: [
-        { id: 'overview', label: 'Ringkasan', count: null },
-        { id: 'catalog', label: 'Daftar Photocard', count: catalogCards.length },
-        { id: 'create', label: 'Tambah Grup & Kartu', count: groups.length },
+        { id: 'overview', label: 'Ringkasan' },
+        { id: 'catalog', label: 'Daftar Photocard' },
+        { id: 'create', label: 'Tambah Grup & Kartu' },
       ],
     },
     {
-      label: 'Database Supabase',
+      label: 'Data toko',
       items: [
-        { id: 'db-products', label: 'Produk', count: dbInfo?.counts?.produk ?? backendProducts.length },
-        { id: 'db-batches', label: 'Batch PO', count: dbInfo?.counts?.batch ?? batches.length },
-        { id: 'db-buyers', label: 'Buyer', count: dbInfo?.counts?.buyer ?? backendBuyers.length },
-        { id: 'db-orders', label: 'Pesanan', count: dbInfo?.counts?.pesanan ?? backendOrders.length },
-        { id: 'db-laporan', label: 'Laporan Penjualan', count: null },
-        { id: 'db-laporan-toko', label: 'Laporan Toko', count: null },
+        { id: 'db-orders', label: 'Pesanan' },
+        { id: 'db-buyers', label: 'Buyer' },
+        { id: 'db-products', label: 'Produk' },
+        { id: 'db-batches', label: 'Batch PO' },
+      ],
+    },
+    {
+      label: 'Laporan',
+      items: [
+        { id: 'db-laporan', label: 'Laporan Penjualan' },
+        { id: 'db-laporan-toko', label: 'Laporan Toko' },
       ],
     },
   ]
@@ -991,7 +1070,7 @@ export default function FigmaAdmin() {
               onClick={handleAdminLogout}
               title="Logout dari akun admin"
             >
-              Logout Admin
+              Keluar
             </button>
           </div>
         </div>
@@ -1002,7 +1081,6 @@ export default function FigmaAdmin() {
         {/* Bilah Mobile untuk buka/tutup Sidebar Aktivitas */}
         <div className="admin-mobile-bar">
           <div className="admin-mobile-current">
-            <span className="admin-mobile-eyebrow">{activeMeta.eyebrow}</span>
             <strong className="admin-mobile-title">{activeMeta.title}</strong>
           </div>
           <button
@@ -1026,7 +1104,7 @@ export default function FigmaAdmin() {
                 </>
               )}
             </svg>
-            <span>{isMobileSidebarOpen ? 'Tutup Menu' : 'Menu Aktivitas'}</span>
+            <span>{isMobileSidebarOpen ? 'Tutup' : 'Menu'}</span>
           </button>
         </div>
 
@@ -1055,9 +1133,6 @@ export default function FigmaAdmin() {
                           <SidebarIcon id={item.id} />
                           <span>{item.label}</span>
                         </span>
-                        {item.count !== null && (
-                          <span className="admin-sidebar-count">{item.count}</span>
-                        )}
                       </button>
                     )
                   })}
@@ -1073,25 +1148,13 @@ export default function FigmaAdmin() {
                   aria-hidden="true"
                 />
                 <span className="admin-sidebar-status-label">
-                  Supabase:{' '}
-                  <strong>
-                    {apiStatus === 'connected'
-                      ? 'Terhubung'
-                      : apiStatus === 'checking'
-                      ? 'Memeriksa...'
-                      : 'Offline'}
-                  </strong>
+                  {apiStatus === 'connected'
+                    ? 'Database terhubung'
+                    : apiStatus === 'checking'
+                    ? 'Memeriksa database…'
+                    : 'Database tidak terhubung'}
                 </span>
               </div>
-              <div className="admin-sidebar-endpoint">{apiBaseUrl}</div>
-              <button
-                type="button"
-                className="figma-admin-btn-secondary admin-sidebar-refresh-btn"
-                onClick={handleRefreshBackend}
-                disabled={isSyncingBackend}
-              >
-                {isSyncingBackend ? 'Menyegarkan...' : 'Refresh Data DB'}
-              </button>
             </div>
           </aside>
 
@@ -1100,7 +1163,6 @@ export default function FigmaAdmin() {
             {/* Workspace Header */}
             <section className="admin-workspace-head">
               <div className="summary-text-block">
-                <div className="summary-eyebrow">{activeMeta.eyebrow}</div>
                 <h1 className="figma-admin-title">{activeMeta.title}</h1>
                 <p className="figma-admin-subtitle">{activeMeta.desc}</p>
               </div>
@@ -1115,18 +1177,16 @@ export default function FigmaAdmin() {
                     >
                       + Tambah Photocard
                     </button>
-                    <button
-                      type="button"
-                      className="figma-admin-reset-btn"
-                      onClick={() => {
-                        if (window.confirm('Reset semua grup dan photocard kembali ke katalog bawaan (CYE, BLACKPINK, Hearts2Hearts)?')) {
-                          resetToDefault()
-                        }
-                      }}
-                    >
-                      Reset Katalog Bawaan
-                    </button>
                   </>
+                )}
+                {(activeActivity === 'catalog' || activeActivity === 'create') && (
+                  <button
+                    type="button"
+                    className="figma-admin-btn-secondary"
+                    onClick={() => refreshKatalog()}
+                  >
+                    Muat ulang
+                  </button>
                 )}
                 {activeActivity === 'create' && (
                   <button
@@ -1137,14 +1197,15 @@ export default function FigmaAdmin() {
                     Lihat Daftar Photocard
                   </button>
                 )}
-                {activeActivity.startsWith('db-') && !activeActivity.startsWith('db-laporan') && (
+                {(activeActivity === 'overview' ||
+                  (activeActivity.startsWith('db-') && !activeActivity.startsWith('db-laporan'))) && (
                   <button
                     type="button"
                     className="figma-admin-btn-secondary"
                     onClick={handleRefreshBackend}
                     disabled={isSyncingBackend}
                   >
-                    {isSyncingBackend ? 'Menyegarkan...' : 'Refresh Data DB'}
+                    {isSyncingBackend ? 'Memuat…' : 'Muat ulang data'}
                   </button>
                 )}
               </div>
@@ -1173,88 +1234,49 @@ export default function FigmaAdmin() {
               <div className="admin-overview-wrap">
                 <div className="admin-kpi-grid">
                   <div className="admin-kpi-card">
-                    <span className="admin-kpi-label">Grup Aktif</span>
-                    <strong className="admin-kpi-val">{groups.length}</strong>
-                    <span className="admin-kpi-note">Filter grup katalog depan</span>
-                  </div>
-                  <div className="admin-kpi-card">
-                    <span className="admin-kpi-label">Photocard Katalog</span>
+                    <span className="admin-kpi-label">Kartu di website</span>
                     <strong className="admin-kpi-val">{catalogCards.length}</strong>
-                    <span className="admin-kpi-note">Siap tampil di landing page</span>
+                    <span className="admin-kpi-note">dari {groups.length} grup</span>
                   </div>
                   <div className="admin-kpi-card">
-                    <span className="admin-kpi-label">Produk Supabase</span>
-                    <strong className="admin-kpi-val">
-                      {dbInfo?.counts?.produk ?? backendProducts.length}
-                    </strong>
-                    <span className="admin-kpi-note">Total baris tabel produk</span>
+                    <span className="admin-kpi-label">Pesanan</span>
+                    <strong className="admin-kpi-val">{dbInfo?.counts?.pesanan ?? backendOrders.length}</strong>
+                    <span className="admin-kpi-note">tersimpan di database</span>
                   </div>
                   <div className="admin-kpi-card">
-                    <span className="admin-kpi-label">Pesanan Supabase</span>
-                    <strong className="admin-kpi-val">
-                      {dbInfo?.counts?.pesanan ?? backendOrders.length}
+                    <span className="admin-kpi-label">Produk</span>
+                    <strong className="admin-kpi-val">{dbInfo?.counts?.produk ?? backendProducts.length}</strong>
+                    <span className="admin-kpi-note">tersimpan di database</span>
+                  </div>
+                  <div className="admin-kpi-card">
+                    <span className="admin-kpi-label">Batch aktif</span>
+                    <strong className="admin-kpi-val is-text">
+                      {activeBatch ? formatBatchLabel(activeBatch.no_batch) : '–'}
                     </strong>
                     <span className="admin-kpi-note">
-                      {apiStatus === 'connected' ? `Mode: ${dbInfo?.mode || 'postgres'}` : 'Menunggu backend'}
+                      {activeBatch?.deadline_po ? `tutup PO ${formatDeadlineDisplay(activeBatch.deadline_po)}` : 'belum dipilih'}
                     </span>
                   </div>
                 </div>
 
                 <div className="figma-admin-panel">
-                  <div className="panel-heading">
-                    <h2 className="panel-title">Pilih Aktivitas Admin</h2>
-                    <p className="panel-desc">
-                      Pilih salah satu aktivitas di bawah ini atau melalui sidebar di sebelah kiri.
-                    </p>
-                  </div>
-
-                  <div className="admin-activity-cards-grid">
-                    <div className="admin-activity-card">
-                      <h3>Daftar Photocard</h3>
-                      <p>Ubah urutan tampilan kartu, edit harga, status Ready Stock / Pre-Order, dan jumlah stok.</p>
-                      <button type="button" className="figma-admin-btn-primary" onClick={() => selectActivity('catalog')}>
-                        Buka Daftar Photocard
+                  <h2 className="panel-title">Mau melakukan apa?</h2>
+                  <div className="admin-shortcuts">
+                    {[
+                      { id: 'db-orders', title: 'Konfirmasi pembayaran', desc: 'Tandai pesanan yang sudah dibayar.' },
+                      { id: 'catalog', title: 'Ubah harga, status, atau stok kartu', desc: 'Kartu yang tampil di website.' },
+                      { id: 'create', title: 'Tambah kartu atau grup baru', desc: 'Masukkan photocard baru ke katalog.' },
+                      { id: 'db-batches', title: 'Atur batch & tanggal tutup PO', desc: 'Termasuk hitung mundur di website.' },
+                      { id: 'db-laporan', title: 'Lihat laporan penjualan', desc: 'Unduh sebagai PDF atau Excel.' },
+                    ].map((sc) => (
+                      <button key={sc.id} type="button" className="admin-shortcut" onClick={() => selectActivity(sc.id)}>
+                        <span className="admin-shortcut-text">
+                          <strong>{sc.title}</strong>
+                          <span>{sc.desc}</span>
+                        </span>
+                        <span className="admin-shortcut-arrow" aria-hidden="true">›</span>
                       </button>
-                    </div>
-                    <div className="admin-activity-card">
-                      <h3>Tambah Grup & Kartu</h3>
-                      <p>Tambahkan grup K-Pop baru dan unggah kartu photocard baru ke dalam katalog toko.</p>
-                      <button type="button" className="figma-admin-btn-secondary" onClick={() => selectActivity('create')}>
-                        Buka Form Tambah
-                      </button>
-                    </div>
-                    <div className="admin-activity-card">
-                      <h3>Produk & Batch PO</h3>
-                      <p>
-                        Kelola master produk, status pengiriman, resi, serta atur batch aktif dan batas waktu hitung mundur landing page.
-                      </p>
-                      {activeBatch && (
-                        <div className="admin-countdown-mini-info">
-                          <span>Countdown aktif: <strong>{formatBatchLabel(activeBatch.no_batch)}</strong></span>
-                          <span>Tutup PO: {formatDeadlineDisplay(activeBatch.deadline_po)}</span>
-                        </div>
-                      )}
-                      <div className="admin-activity-card-btns">
-                        <button type="button" className="figma-admin-btn-secondary" onClick={() => selectActivity('db-products')}>
-                          Kelola Produk
-                        </button>
-                        <button type="button" className="figma-admin-btn-secondary" onClick={() => selectActivity('db-batches')}>
-                          Atur Batch & Countdown
-                        </button>
-                      </div>
-                    </div>
-                    <div className="admin-activity-card">
-                      <h3>Buyer & Pesanan</h3>
-                      <p>Lihat data pembeli, konfirmasi pembayaran PAID/UNPAID, atau buat pesanan baru.</p>
-                      <div className="admin-activity-card-btns">
-                        <button type="button" className="figma-admin-btn-secondary" onClick={() => selectActivity('db-buyers')}>
-                          Kelola Buyer
-                        </button>
-                        <button type="button" className="figma-admin-btn-secondary" onClick={() => selectActivity('db-orders')}>
-                          Kelola Pesanan
-                        </button>
-                      </div>
-                    </div>
+                    ))}
                   </div>
                 </div>
               </div>
@@ -1269,18 +1291,22 @@ export default function FigmaAdmin() {
                     <div className="th-cell th-card">Photocard</div>
                     <div className="th-cell th-status">Status</div>
                     <div className="th-cell th-price">Harga</div>
-                    <div className="th-cell th-slot">Stok</div>
+                    <div className="th-cell th-stok">Stok</div>
                     <div className="th-cell th-actions">Aksi</div>
                   </div>
 
                   <div className="admin-cards-list">
                     {catalogCards.length === 0 ? (
                       <div className="admin-table-empty">
-                        Belum ada photocard di katalog. Buka menu Tambah Grup & Kartu atau klik Reset Katalog Bawaan.
+                        {katalogStatus === 'loading'
+                          ? 'Memuat katalog dari database…'
+                          : katalogStatus === 'error'
+                          ? 'Katalog tidak bisa dimuat karena database tidak terhubung.'
+                          : 'Belum ada photocard di katalog. Tambahkan lewat menu Tambah Grup & Kartu, atau centang "Tampil di katalog" di Kelola Produk.'}
                       </div>
                     ) : (
                       catalogCards.map((card, index) => {
-                        const currentSlots = getCardSlot(card.id)
+                        const currentStok = getCardStok(card.id)
                         const isReady = card.status === 'Ready Stock'
                         const isDragging = isDraggingIdx === index
                         const isDragOver = dragOverIdx === index
@@ -1357,8 +1383,8 @@ export default function FigmaAdmin() {
                                   <span className="mobile-meta-sep">·</span>
                                   <span className="mobile-meta-price">Rp{(card.price || 0).toLocaleString('id-ID')}</span>
                                   <span className="mobile-meta-sep">·</span>
-                                  <span className={`mobile-meta-slot ${currentSlots === 0 ? 'is-empty' : ''}`}>
-                                    Stok {currentSlots}
+                                  <span className={`mobile-meta-stok ${isReady && currentStok === 0 ? 'is-empty' : ''}`}>
+                                    {isReady ? `Stok ${currentStok}` : 'Tanpa batas'}
                                   </span>
                                 </div>
                               </div>
@@ -1375,9 +1401,9 @@ export default function FigmaAdmin() {
                               Rp{(card.price || 0).toLocaleString('id-ID')}
                             </div>
 
-                            <div className="admin-cell-slot">
-                              <span className={`slot-count-pill ${currentSlots === 0 ? 'is-empty' : ''}`}>
-                                Stok {currentSlots}
+                            <div className="admin-cell-stok">
+                              <span className={`stok-count-pill ${isReady && currentStok === 0 ? 'is-empty' : ''}`}>
+                                {isReady ? `Stok ${currentStok}` : 'Tanpa batas'}
                               </span>
                             </div>
 
@@ -1399,13 +1425,13 @@ export default function FigmaAdmin() {
                                 type="button"
                                 className="admin-delete-btn"
                                 onClick={() => {
-                                  if (window.confirm(`Hapus photocard ${card.name} (${card.group})?`)) {
+                                  if (window.confirm(`Sembunyikan ${card.name} (${card.group}) dari katalog website?\n\nProduk dan riwayat penjualannya tetap tersimpan di database. Bisa ditampilkan lagi lewat Kelola Produk.`)) {
                                     deleteCard(card.id)
                                   }
                                 }}
-                                title="Hapus Photocard"
+                                title="Sembunyikan dari katalog website"
                               >
-                                Hapus
+                                Sembunyikan
                               </button>
                             </div>
                           </div>
@@ -1425,7 +1451,7 @@ export default function FigmaAdmin() {
                   <div className="panel-heading">
                     <h2 className="panel-title">Tambah Grup</h2>
                     <p className="panel-desc">
-                      Tambahkan grup baru (misal: RIIZE, TXT, SEVENTEEN). Tab filter akan otomatis bertambah di katalog depan.
+                      Tambahkan grup baru (misal: RIIZE, TXT, SEVENTEEN). Grup disimpan di database dan langsung muncul sebagai tab filter di katalog.
                     </p>
                   </div>
 
@@ -1453,8 +1479,8 @@ export default function FigmaAdmin() {
                       />
                     </div>
 
-                    <button type="submit" className="figma-admin-submit-btn">
-                      Tambah Grup
+                    <button type="submit" className="figma-admin-submit-btn" disabled={katalogBusy}>
+                      {katalogBusy ? 'Menyimpan…' : 'Tambah Grup'}
                     </button>
                   </form>
 
@@ -1462,15 +1488,15 @@ export default function FigmaAdmin() {
                     <div className="current-groups-title">Daftar Grup Aktif ({groups.length})</div>
                     <div className="group-chips">
                       {groups.map((g) => (
-                        <div key={g.name} className="group-chip-item">
+                        <div key={g.bandId} className="group-chip-item">
                           <span className="chip-name">{g.name}</span>
-                          {g.name !== 'CYE' ? (
+                          {g.jumlahProduk === 0 ? (
                             <button
                               type="button"
                               className="chip-del-btn"
                               onClick={() => {
-                                if (window.confirm(`Hapus grup ${g.name} beserta semua kartunya?`)) {
-                                  deleteGroup(g.name)
+                                if (window.confirm(`Hapus grup ${g.name}?`)) {
+                                  deleteGroup(g)
                                 }
                               }}
                               title={`Hapus grup ${g.name}`}
@@ -1482,7 +1508,12 @@ export default function FigmaAdmin() {
                               </svg>
                             </button>
                           ) : (
-                            <span className="chip-badge-default">Default</span>
+                            <span
+                              className="chip-badge-default"
+                              title="Grup yang sudah punya produk tidak bisa dihapus"
+                            >
+                              {g.jumlahKartu} kartu
+                            </span>
                           )}
                         </div>
                       ))}
@@ -1542,12 +1573,12 @@ export default function FigmaAdmin() {
                       <label htmlFor="cardGroup">Pilih Grup *</label>
                       <select
                         id="cardGroup"
-                        value={selectedGroup}
+                        value={selectedGroup || groups[0]?.bandId || ''}
                         onChange={(e) => setSelectedGroup(e.target.value)}
                         required
                       >
                         {groups.map((g) => (
-                          <option key={g.name} value={g.name}>
+                          <option key={g.bandId} value={g.bandId}>
                             {g.name} {g.fullName && g.fullName !== g.name ? `(${g.fullName})` : ''}
                           </option>
                         ))}
@@ -1579,15 +1610,15 @@ export default function FigmaAdmin() {
 
                     <div className="form-row-2">
                       <div className="form-group">
-                        <label htmlFor="cardSlots">
+                        <label htmlFor="cardStok">
                           {cardStatus === 'Ready Stock' ? 'Sisa Stok Kartu' : 'Kuota Stok PO'}
                         </label>
                         <input
-                          id="cardSlots"
+                          id="cardStok"
                           type="number"
-                          min="1"
-                          value={slots}
-                          onChange={(e) => setSlots(e.target.value)}
+                          min="0"
+                          value={stok}
+                          onChange={(e) => setStok(e.target.value)}
                           required
                         />
                       </div>
@@ -1606,39 +1637,30 @@ export default function FigmaAdmin() {
                     </div>
 
                     <div className="form-group">
-                      <label>Foto Member Photocard</label>
-                      <div className="photo-input-options">
-                        <input
-                          type="file"
-                          ref={fileInputRef}
-                          accept="image/*"
-                          onChange={handleFileUpload}
-                          className="photo-file-input"
-                        />
-                        <input
-                          type="url"
-                          placeholder="Atau tempel link URL foto (https://...)"
-                          value={imageUrl}
-                          onChange={(e) => {
-                            setImageUrl(e.target.value)
-                            setImagePreview(e.target.value)
-                          }}
-                          className="photo-url-input"
-                        />
+                      <label htmlFor="cardImage">Link foto (opsional)</label>
+                      <input
+                        id="cardImage"
+                        type="url"
+                        placeholder="https://…"
+                        value={imageUrl}
+                        onChange={(e) => setImageUrl(e.target.value)}
+                        className="photo-url-input"
+                      />
+                      <div className="status-helper-text">
+                        Kosongkan untuk memakai foto bawaan member (bila ada).
                       </div>
-                      {imagePreview && (
+                      {/^https?:\/\//i.test(imageUrl.trim()) && (
                         <div className="photo-preview-box">
-                          <img src={imagePreview} alt="Preview" />
+                          <img src={imageUrl.trim()} alt="Preview" />
                           <div className="photo-preview-meta">
                             <span className="photo-preview-title">Preview Foto</span>
-                            <span className="photo-preview-sub">Siap disimpan ke katalog</span>
                           </div>
                         </div>
                       )}
                     </div>
 
-                    <button type="submit" className="figma-admin-submit-btn">
-                      Simpan Photocard
+                    <button type="submit" className="figma-admin-submit-btn" disabled={katalogBusy}>
+                      {katalogBusy ? 'Menyimpan…' : 'Simpan Photocard'}
                     </button>
                   </form>
                 </div>
@@ -1647,172 +1669,115 @@ export default function FigmaAdmin() {
 
             {/* ── AKTIVITAS 4: DATABASE PRODUK ── */}
             {activeActivity === 'db-products' && (
-              <section className="figma-admin-panel">
-                <div className="admin-db-toolbar admin-db-batch-toolbar">
-                  <form onSubmit={handleCreateProduct} className="admin-db-box">
-                    <input
-                      type="text"
-                      className="admin-db-input is-grow"
-                      placeholder="Nama produk baru..."
-                      aria-label="Nama produk baru"
-                      value={newProdName}
-                      onChange={(e) => setNewProdName(e.target.value)}
-                      required
-                    />
-                    <input
-                      type="number"
-                      min="0"
-                      className="admin-db-input is-md"
-                      placeholder="Harga"
-                      aria-label="Harga produk baru"
-                      title="Harga (Rp)"
-                      value={newProdPrice}
-                      onChange={(e) => setNewProdPrice(e.target.value)}
-                    />
-                    <input
-                      type="number"
-                      min="0"
-                      step="1"
-                      className="admin-db-input is-sm"
-                      placeholder="Stok"
-                      aria-label="Stok awal produk baru"
-                      title="Stok awal (kuota slot)"
-                      value={newProdStok}
-                      onChange={(e) => setNewProdStok(e.target.value)}
-                    />
-                    <ProdukIdolSelect
-                      bands={bandOptions}
-                      value={newProdIdol}
-                      onChange={setNewProdIdol}
-                      ariaLabel="Band dan member produk baru"
-                    />
+              <section className="figma-admin-panel admin-data-panel">
+                <div className="admin-create">
+                  <h2 className="admin-create-title">Tambah produk</h2>
+                  <form onSubmit={handleCreateProduct} className="admin-create-form">
+                    <Field label="Nama produk" className="is-wide">
+                      <input
+                        type="text"
+                        className="admin-db-input"
+                        placeholder="Contoh: JENNIE - Photocard Album Ver. A"
+                        value={newProdName}
+                        onChange={(e) => setNewProdName(e.target.value)}
+                        required
+                      />
+                    </Field>
+                    <Field label="Harga (Rp)">
+                      <input type="number" min="0" className="admin-db-input" value={newProdPrice} onChange={(e) => setNewProdPrice(e.target.value)} />
+                    </Field>
+                    <Field label="Stok awal">
+                      <input type="number" min="0" step="1" className="admin-db-input" value={newProdStok} onChange={(e) => setNewProdStok(e.target.value)} />
+                    </Field>
+                    <Field label="Band · member" className="is-wide">
+                      <ProdukIdolSelect bands={bandOptions} value={newProdIdol} onChange={setNewProdIdol} ariaLabel="Band dan member produk baru" />
+                    </Field>
                     <button type="submit" className="figma-admin-btn-primary" disabled={busyKey === 'prod-create'}>
-                      {busyKey === 'prod-create' ? 'Menyimpan...' : '+ Tambah Produk'}
+                      {busyKey === 'prod-create' ? 'Menyimpan…' : 'Tambah'}
                     </button>
-                  </form>
-
-                  <form onSubmit={handleSearchProducts} className="admin-db-box">
-                    <input
-                      type="text"
-                      className="admin-db-input is-grow"
-                      placeholder="Cari produk di Supabase..."
-                      aria-label="Cari produk di Supabase"
-                      value={prodSearch}
-                      onChange={(e) => setProdSearch(e.target.value)}
-                    />
-                    <button type="submit" className="figma-admin-btn-secondary" disabled={busyKey === 'prod-search'}>
-                      {busyKey === 'prod-search' ? 'Mencari...' : 'Cari'}
-                    </button>
-                    {prodSearch && (
-                      <button
-                        type="button"
-                        className="figma-admin-btn-secondary"
-                        onClick={() => {
-                          setProdSearch('')
-                          handleSearchProducts(null, '')
-                        }}
-                      >
-                        Reset
-                      </button>
-                    )}
                   </form>
                 </div>
 
-                <div className="admin-db-list">
+                <SearchBar
+                  value={prodSearch}
+                  onChange={setProdSearch}
+                  onSubmit={handleSearchProducts}
+                  onReset={() => {
+                    setProdSearch('')
+                    handleSearchProducts(null, '')
+                  }}
+                  busy={busyKey === 'prod-search'}
+                  placeholder="Cari nama produk…"
+                />
+                <ListCount shown={backendProducts.length} total={dbInfo?.counts?.produk} unit="produk" />
+
+                <div className="admin-list">
                   {backendProducts.length === 0 ? (
                     <div className="admin-db-empty">
                       {apiStatus === 'offline'
-                        ? `Server backend offline${apiError ? ': ' + apiError : '.'}`
-                        : 'Tidak ada data produk yang cocok.'}
+                        ? `Database tidak terhubung${apiError ? ': ' + apiError : '.'}`
+                        : 'Tidak ada produk yang cocok.'}
                     </div>
                   ) : (
-                    backendProducts.map((p) => {
-                      const draft = prodDrafts[p.product_id] || {}
-                      const nameVal = draft.nama_barang !== undefined ? draft.nama_barang : p.nama_barang
-                      const priceVal = draft.harga !== undefined ? draft.harga : Number(p.harga || 0)
-                      const stokVal = draft.stok_awal !== undefined ? draft.stok_awal : Number(p.stok_awal || 0)
-                      const idolVal = draft.idol !== undefined ? draft.idol : idolValueOf(p)
-                      const isSaving = busyKey === `prod-save-${p.product_id}`
-                      const isDeleting = busyKey === `prod-del-${p.product_id}`
-                      return (
-                        <div key={p.product_id} className="admin-db-row">
-                          <span className="admin-db-id">#{p.product_id}</span>
-                          <span
-                            className={`admin-idol-tag ${p.nama_band ? '' : 'is-missing'}`}
-                            title="Band · member tersimpan di database"
-                          >
-                            {p.nama_band ? `${p.nama_band} · ${p.nama_member || 'Set grup'}` : 'Belum terhubung band'}
-                          </span>
-                          <input
-                            type="text"
-                            className="admin-db-input is-grow"
-                            aria-label={`Nama produk ${p.product_id}`}
-                            value={nameVal}
-                            onChange={(e) =>
-                              setProdDrafts((prev) => ({
-                                ...prev,
-                                [p.product_id]: { ...prev[p.product_id], nama_barang: e.target.value },
-                              }))
-                            }
-                          />
-                          <input
-                            type="number"
-                            min="0"
-                            className="admin-db-input is-md"
-                            aria-label={`Harga produk ${p.product_id}`}
-                            value={priceVal}
-                            onChange={(e) =>
-                              setProdDrafts((prev) => ({
-                                ...prev,
-                                [p.product_id]: { ...prev[p.product_id], harga: e.target.value },
-                              }))
-                            }
-                          />
-                          <input
-                            type="number"
-                            min="0"
-                            step="1"
-                            className="admin-db-input is-sm"
-                            aria-label={`Stok awal produk ${p.product_id}`}
-                            title="Stok awal (kuota slot)"
-                            value={stokVal}
-                            onChange={(e) =>
-                              setProdDrafts((prev) => ({
-                                ...prev,
-                                [p.product_id]: { ...prev[p.product_id], stok_awal: e.target.value },
-                              }))
-                            }
-                          />
-                          <ProdukIdolSelect
-                            bands={bandOptions}
-                            value={idolVal}
-                            onChange={(v) =>
-                              setProdDrafts((prev) => ({
-                                ...prev,
-                                [p.product_id]: { ...prev[p.product_id], idol: v },
-                              }))
-                            }
-                            ariaLabel={`Band dan member produk ${p.product_id}`}
-                          />
-                          <button
-                            type="button"
-                            className="figma-admin-btn-primary"
-                            onClick={() => handleSaveProduct(p)}
-                            disabled={isSaving || isDeleting}
-                          >
-                            {isSaving ? 'Menyimpan...' : 'Simpan'}
-                          </button>
-                          <button
-                            type="button"
-                            className="admin-delete-btn"
-                            onClick={() => handleDeleteProduct(p)}
-                            disabled={isSaving || isDeleting}
-                          >
-                            {isDeleting ? 'Menghapus...' : 'Hapus'}
-                          </button>
-                        </div>
-                      )
-                    })
+                    <>
+                      <div className="admin-list-head admin-cols-produk" aria-hidden="true">
+                        <span>No.</span>
+                        <span>Nama produk</span>
+                        <span>Harga (Rp)</span>
+                        <span>Stok awal</span>
+                        <span>Band · member</span>
+                        <span />
+                      </div>
+                      {backendProducts.map((p, i) => {
+                        const draft = prodDrafts[p.product_id] || {}
+                        const nameVal = draft.nama_barang !== undefined ? draft.nama_barang : p.nama_barang
+                        const priceVal = draft.harga !== undefined ? draft.harga : Number(p.harga || 0)
+                        const stokVal = draft.stok_awal !== undefined ? draft.stok_awal : Number(p.stok_awal || 0)
+                        const idolVal = draft.idol !== undefined ? draft.idol : idolValueOf(p)
+                        const ubah = (field, v) =>
+                          setProdDrafts((prev) => ({ ...prev, [p.product_id]: { ...prev[p.product_id], [field]: v } }))
+                        return (
+                          <div key={p.product_id} className="admin-row admin-cols-produk">
+                            <span className="admin-row-id" title={`ID produk di database: ${p.product_id}`}>{i + 1}</span>
+                            <div className="admin-produk-nama">
+                              <Field label="Nama produk">
+                                <input type="text" className="admin-db-input" value={nameVal} onChange={(e) => ubah('nama_barang', e.target.value)} />
+                              </Field>
+                              <label className="admin-check admin-tampil-check">
+                                <input
+                                  type="checkbox"
+                                  checked={Boolean(p.tampil_di_katalog)}
+                                  disabled={busyKey === `prod-tampil-${p.product_id}`}
+                                  onChange={(e) => handleToggleTampil(p, e.target.checked)}
+                                />
+                                Tampil di katalog website
+                              </label>
+                            </div>
+                            <Field label="Harga (Rp)">
+                              <input type="number" min="0" className="admin-db-input" value={priceVal} onChange={(e) => ubah('harga', e.target.value)} />
+                            </Field>
+                            <Field label="Stok awal">
+                              <input type="number" min="0" step="1" className="admin-db-input" value={stokVal} onChange={(e) => ubah('stok_awal', e.target.value)} />
+                            </Field>
+                            <Field label="Band · member">
+                              <ProdukIdolSelect
+                                bands={bandOptions}
+                                value={idolVal}
+                                onChange={(v) => ubah('idol', v)}
+                                ariaLabel={`Band dan member produk ${p.product_id}`}
+                              />
+                            </Field>
+                            <RowActions
+                              dirty={Object.keys(draft).length > 0}
+                              saving={busyKey === `prod-save-${p.product_id}`}
+                              deleting={busyKey === `prod-del-${p.product_id}`}
+                              onSave={() => handleSaveProduct(p)}
+                              onDelete={() => handleDeleteProduct(p)}
+                            />
+                          </div>
+                        )
+                      })}
+                    </>
                   )}
                 </div>
               </section>
@@ -1820,235 +1785,154 @@ export default function FigmaAdmin() {
 
             {/* ── AKTIVITAS 5: DATABASE BATCH PO ── */}
             {activeActivity === 'db-batches' && (
-              <section className="figma-admin-panel">
-                <div className="admin-countdown-banner">
-                  <div className="admin-countdown-banner-info">
-                    <span className="admin-countdown-banner-eyebrow">Countdown Landing Page Aktif</span>
-                    <strong className="admin-countdown-banner-title">
-                      {activeBatch
-                        ? `${formatBatchLabel(activeBatch.no_batch)} (${activeBatch.kode_region || '-'})`
-                        : 'Belum ada batch aktif'}
-                    </strong>
-                    <span className="admin-countdown-banner-meta">
-                      Target hitung mundur:{' '}
-                      <strong>
-                        {activeBatch?.deadline_po
-                          ? formatDeadlineDisplay(activeBatch.deadline_po)
-                          : 'Belum diatur — pilih tanggal & jam tutup PO di bawah'}
-                      </strong>
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    className="figma-admin-btn-secondary"
-                    onClick={handleReturnToWebsite}
-                  >
-                    Lihat di Landing Page
-                  </button>
-                </div>
+              <section className="figma-admin-panel admin-data-panel">
+                <p className="admin-note">
+                  {activeBatch ? (
+                    <>
+                      Hitung mundur di website memakai <strong>{formatBatchLabel(activeBatch.no_batch)}</strong>
+                      {activeBatch.deadline_po ? <> (tutup PO {formatDeadlineDisplay(activeBatch.deadline_po)})</> : ' (tanggal tutup PO belum diisi)'}.
+                      Untuk mengganti, klik <em>Jadikan aktif</em> pada batch lain.
+                    </>
+                  ) : (
+                    'Belum ada batch yang tampil di website. Klik Jadikan aktif pada salah satu batch.'
+                  )}
+                </p>
 
-                <div className="admin-db-toolbar admin-db-batch-toolbar">
-                  <form onSubmit={handleCreateBatch} className="admin-db-box admin-db-batch-create-box">
-                    <input
-                      type="text"
-                      className="admin-db-input is-md"
-                      placeholder="No Batch (mis. Batch 05)"
-                      aria-label="Nomor batch baru"
-                      value={newBatchNo}
-                      onChange={(e) => setNewBatchNo(e.target.value)}
-                      required
-                    />
-                    <select
-                      className="admin-db-select"
-                      aria-label="Region batch baru"
-                      value={newBatchRegion}
-                      onChange={(e) => setNewBatchRegion(Number(e.target.value))}
-                    >
-                      {(regions.length > 0 ? regions : [{ region_id: 1, kode_region: 'CH', nama_region: 'China' }]).map((r) => (
-                        <option key={r.region_id} value={r.region_id}>{r.kode_region} - {r.nama_region}</option>
-                      ))}
-                    </select>
-                    <select
-                      className="admin-db-select"
-                      aria-label="Status batch baru"
-                      value={newBatchStatus}
-                      onChange={(e) => setNewBatchStatus(Number(e.target.value))}
-                    >
-                      {(batchStatuses.length > 0 ? batchStatuses : [{ status_id: 1, nama_status: 'ORDERED' }]).map((s) => (
-                        <option key={s.status_id} value={s.status_id}>{s.nama_status}</option>
-                      ))}
-                    </select>
-                    <input
-                      type="text"
-                      className="admin-db-input is-grow"
-                      placeholder="Resi (opsional)"
-                      aria-label="Nomor resi batch baru"
-                      value={newBatchResi}
-                      onChange={(e) => setNewBatchResi(e.target.value)}
-                    />
-                    <div className="admin-db-field-inline">
-                      <label htmlFor="new-batch-deadline" className="admin-db-inline-label">
-                        Tutup PO (Countdown)
-                      </label>
+                <div className="admin-create">
+                  <h2 className="admin-create-title">Tambah batch</h2>
+                  <form onSubmit={handleCreateBatch} className="admin-create-form">
+                    <Field label="Nama batch">
                       <input
-                        id="new-batch-deadline"
+                        type="text"
+                        className="admin-db-input"
+                        placeholder="Contoh: Batch 05"
+                        value={newBatchNo}
+                        onChange={(e) => setNewBatchNo(e.target.value)}
+                        required
+                      />
+                    </Field>
+                    <Field label="Asal (region)">
+                      <select className="admin-db-select" value={newBatchRegion} onChange={(e) => setNewBatchRegion(Number(e.target.value))}>
+                        {(regions.length > 0 ? regions : [{ region_id: 1, kode_region: 'CH', nama_region: 'China' }]).map((r) => (
+                          <option key={r.region_id} value={r.region_id}>{r.nama_region}</option>
+                        ))}
+                      </select>
+                    </Field>
+                    <Field label="Status kirim">
+                      <select className="admin-db-select" value={newBatchStatus} onChange={(e) => setNewBatchStatus(Number(e.target.value))}>
+                        {(batchStatuses.length > 0 ? batchStatuses : [{ status_id: 1, nama_status: 'ORDERED' }]).map((st) => (
+                          <option key={st.status_id} value={st.status_id}>{st.nama_status}</option>
+                        ))}
+                      </select>
+                    </Field>
+                    <Field label="No. resi (boleh kosong)">
+                      <input type="text" className="admin-db-input" value={newBatchResi} onChange={(e) => setNewBatchResi(e.target.value)} />
+                    </Field>
+                    <Field label="Tutup PO">
+                      <input
                         type="datetime-local"
                         className="admin-db-input admin-db-datetime"
-                        aria-label="Deadline countdown batch baru"
                         value={newBatchDeadline}
                         onChange={(e) => setNewBatchDeadline(e.target.value)}
                       />
-                    </div>
-                    <label className="admin-db-checkbox-label">
-                      <input
-                        type="checkbox"
-                        checked={newBatchIsActive}
-                        onChange={(e) => setNewBatchIsActive(e.target.checked)}
-                      />
-                      <span>Aktifkan countdown di Landing</span>
+                    </Field>
+                    <label className="admin-check">
+                      <input type="checkbox" checked={newBatchIsActive} onChange={(e) => setNewBatchIsActive(e.target.checked)} />
+                      <span>Tampilkan hitung mundurnya di website</span>
                     </label>
                     <button type="submit" className="figma-admin-btn-primary" disabled={busyKey === 'batch-create'}>
-                      {busyKey === 'batch-create' ? 'Menyimpan...' : '+ Tambah Batch'}
+                      {busyKey === 'batch-create' ? 'Menyimpan…' : 'Tambah'}
                     </button>
-                  </form>
-
-                  <form onSubmit={handleSearchBatches} className="admin-db-box">
-                    <input
-                      type="text"
-                      className="admin-db-input is-grow"
-                      placeholder="Cari nomor batch / resi..."
-                      aria-label="Cari batch"
-                      value={batchSearch}
-                      onChange={(e) => setBatchSearch(e.target.value)}
-                    />
-                    <button type="submit" className="figma-admin-btn-secondary" disabled={busyKey === 'batch-search'}>
-                      {busyKey === 'batch-search' ? 'Mencari...' : 'Cari'}
-                    </button>
-                    {batchSearch && (
-                      <button
-                        type="button"
-                        className="figma-admin-btn-secondary"
-                        onClick={() => {
-                          setBatchSearch('')
-                          handleSearchBatches(null, '')
-                        }}
-                      >
-                        Reset
-                      </button>
-                    )}
                   </form>
                 </div>
 
-                <div className="admin-db-list">
+                <SearchBar
+                  value={batchSearch}
+                  onChange={setBatchSearch}
+                  onSubmit={handleSearchBatches}
+                  onReset={() => {
+                    setBatchSearch('')
+                    handleSearchBatches(null, '')
+                  }}
+                  busy={busyKey === 'batch-search'}
+                  placeholder="Cari nama batch atau resi…"
+                />
+
+                <div className="admin-list">
                   {batches.length === 0 ? (
                     <div className="admin-db-empty">
                       {apiStatus === 'offline'
-                        ? `Server backend offline${apiError ? ': ' + apiError : '.'}`
-                        : 'Tidak ada data batch.'}
+                        ? `Database tidak terhubung${apiError ? ': ' + apiError : '.'}`
+                        : 'Tidak ada batch.'}
                     </div>
                   ) : (
-                    batches.map((b) => {
-                      const draft = batchDrafts[b.batch_id] || {}
-                      const statusVal = draft.status_id ?? b.status_id
-                      const resiVal = draft.resi !== undefined ? draft.resi : (b.resi || '')
-                      const deadlineVal =
-                        draft.deadline_po !== undefined
-                          ? draft.deadline_po
-                          : toDateTimeLocalValue(b.deadline_po)
-                      const isBatchActive = Boolean(b.is_active)
-                      const isSaving = busyKey === `batch-save-${b.batch_id}`
-                      const isActivating = busyKey === `batch-activate-${b.batch_id}`
-                      const isDeleting = busyKey === `batch-del-${b.batch_id}`
-                      return (
-                        <div
-                          key={b.batch_id}
-                          className={`admin-db-row admin-db-batch-row ${isBatchActive ? 'is-countdown-active' : ''}`}
-                        >
-                          <div className="admin-db-batch-head">
-                            <span className="admin-db-batch-label">
-                              #{b.batch_id} · {formatBatchLabel(b.no_batch)} ({b.kode_region || '-'})
-                            </span>
-                            {isBatchActive ? (
-                              <span className="admin-batch-active-pill">Aktif di Landing</span>
-                            ) : (
-                              <button
-                                type="button"
-                                className="admin-batch-activate-btn"
-                                onClick={() => handleActivateBatch(b)}
-                                disabled={isSaving || isActivating || isDeleting}
-                              >
-                                {isActivating ? 'Mengaktifkan...' : 'Jadikan Countdown Aktif'}
-                              </button>
-                            )}
-                          </div>
-
-                          <div className="admin-db-batch-controls">
-                            <select
-                              className="admin-db-select is-grow"
-                              aria-label={`Status batch ${b.batch_id}`}
-                              value={statusVal}
-                              onChange={(e) =>
-                                setBatchDrafts((prev) => ({
-                                  ...prev,
-                                  [b.batch_id]: { ...prev[b.batch_id], status_id: Number(e.target.value) },
-                                }))
-                              }
-                            >
-                              {(batchStatuses.length > 0 ? batchStatuses : [{ status_id: 1, nama_status: 'ORDERED' }]).map((st) => (
-                                <option key={st.status_id} value={st.status_id}>{st.nama_status}</option>
-                              ))}
-                            </select>
-                            <input
-                              type="text"
-                              className="admin-db-input is-grow"
-                              placeholder="Nomor Resi"
-                              aria-label={`Resi batch ${b.batch_id}`}
-                              value={resiVal}
-                              onChange={(e) =>
-                                setBatchDrafts((prev) => ({
-                                  ...prev,
-                                  [b.batch_id]: { ...prev[b.batch_id], resi: e.target.value },
-                                }))
-                              }
-                            />
-                            <div className="admin-db-field-inline">
-                              <label htmlFor={`batch-deadline-${b.batch_id}`} className="admin-db-inline-label">
-                                Batas PO (Countdown)
-                              </label>
+                    <>
+                      <div className="admin-list-head admin-cols-batch" aria-hidden="true">
+                        <span>Batch</span>
+                        <span>Status kirim</span>
+                        <span>No. resi</span>
+                        <span>Tutup PO</span>
+                        <span />
+                      </div>
+                      {batches.map((b) => {
+                        const draft = batchDrafts[b.batch_id] || {}
+                        const statusVal = draft.status_id ?? b.status_id
+                        const resiVal = draft.resi !== undefined ? draft.resi : (b.resi || '')
+                        const deadlineVal = draft.deadline_po !== undefined ? draft.deadline_po : toDateTimeLocalValue(b.deadline_po)
+                        const isBatchActive = Boolean(b.is_active)
+                        const isSaving = busyKey === `batch-save-${b.batch_id}`
+                        const isActivating = busyKey === `batch-activate-${b.batch_id}`
+                        const isDeleting = busyKey === `batch-del-${b.batch_id}`
+                        const ubah = (field, v) =>
+                          setBatchDrafts((prev) => ({ ...prev, [b.batch_id]: { ...prev[b.batch_id], [field]: v } }))
+                        return (
+                          <div key={b.batch_id} className={`admin-row admin-cols-batch ${isBatchActive ? 'is-highlight' : ''}`}>
+                            <div className="admin-row-title">
+                              <strong>{formatBatchLabel(b.no_batch)}</strong>
+                              <span className="admin-row-sub">{b.nama_region || b.kode_region || '-'}</span>
+                              {isBatchActive ? (
+                                <span className="admin-row-status is-good">Tampil di website</span>
+                              ) : (
+                                <button
+                                  type="button"
+                                  className="admin-link-btn"
+                                  onClick={() => handleActivateBatch(b)}
+                                  disabled={isSaving || isActivating || isDeleting}
+                                >
+                                  {isActivating ? 'Mengaktifkan…' : 'Jadikan aktif'}
+                                </button>
+                              )}
+                            </div>
+                            <Field label="Status kirim">
+                              <select className="admin-db-select" value={statusVal} onChange={(e) => ubah('status_id', Number(e.target.value))}>
+                                {(batchStatuses.length > 0 ? batchStatuses : [{ status_id: 1, nama_status: 'ORDERED' }]).map((st) => (
+                                  <option key={st.status_id} value={st.status_id}>{st.nama_status}</option>
+                                ))}
+                              </select>
+                            </Field>
+                            <Field label="No. resi">
+                              <input type="text" className="admin-db-input" placeholder="Belum ada" value={resiVal} onChange={(e) => ubah('resi', e.target.value)} />
+                            </Field>
+                            <Field label="Tutup PO">
                               <input
-                                id={`batch-deadline-${b.batch_id}`}
                                 type="datetime-local"
                                 className="admin-db-input admin-db-datetime"
-                                aria-label={`Deadline countdown batch ${b.batch_id}`}
                                 value={deadlineVal}
-                                onChange={(e) =>
-                                  setBatchDrafts((prev) => ({
-                                    ...prev,
-                                    [b.batch_id]: { ...prev[b.batch_id], deadline_po: e.target.value },
-                                  }))
-                                }
+                                onChange={(e) => ubah('deadline_po', e.target.value)}
                               />
-                            </div>
-                            <button
-                              type="button"
-                              className="figma-admin-btn-primary"
-                              onClick={() => handleSaveBatch(b)}
-                              disabled={isSaving || isActivating || isDeleting}
-                            >
-                              {isSaving ? 'Menyimpan...' : 'Simpan'}
-                            </button>
-                            <button
-                              type="button"
-                              className="admin-delete-btn"
-                              onClick={() => handleDeleteBatch(b)}
-                              disabled={isSaving || isActivating || isDeleting}
-                            >
-                              {isDeleting ? 'Menghapus...' : 'Hapus'}
-                            </button>
+                            </Field>
+                            <RowActions
+                              dirty={Object.keys(draft).length > 0}
+                              saving={isSaving}
+                              deleting={isDeleting}
+                              disabled={isActivating}
+                              onSave={() => handleSaveBatch(b)}
+                              onDelete={() => handleDeleteBatch(b)}
+                            />
                           </div>
-                        </div>
-                      )
-                    })
+                        )
+                      })}
+                    </>
                   )}
                 </div>
               </section>
@@ -2056,293 +1940,193 @@ export default function FigmaAdmin() {
 
             {/* ── AKTIVITAS 6: DATABASE BUYER ── */}
             {activeActivity === 'db-buyers' && (
-              <section className="figma-admin-panel">
-                <div className="admin-db-toolbar admin-db-batch-toolbar">
-                  <form onSubmit={handleCreateBuyer} className="admin-db-box">
-                    <input
-                      type="text"
-                      className="admin-db-input is-grow"
-                      placeholder="Nama buyer..."
-                      aria-label="Nama buyer baru"
-                      value={newBuyerName}
-                      onChange={(e) => setNewBuyerName(e.target.value)}
-                      required
-                    />
-                    <input
-                      type="text"
-                      className="admin-db-input is-md"
-                      placeholder="No HP"
-                      aria-label="Nomor HP buyer baru"
-                      value={newBuyerHp}
-                      onChange={(e) => setNewBuyerHp(e.target.value)}
-                    />
-                    <input
-                      type="email"
-                      className="admin-db-input is-grow"
-                      placeholder="Email (opsional)"
-                      aria-label="Email buyer baru"
-                      value={newBuyerEmail}
-                      onChange={(e) => setNewBuyerEmail(e.target.value)}
-                    />
+              <section className="figma-admin-panel admin-data-panel">
+                <div className="admin-create">
+                  <h2 className="admin-create-title">Tambah buyer</h2>
+                  <form onSubmit={handleCreateBuyer} className="admin-create-form">
+                    <Field label="Nama" className="is-wide">
+                      <input type="text" className="admin-db-input" value={newBuyerName} onChange={(e) => setNewBuyerName(e.target.value)} required />
+                    </Field>
+                    <Field label="No. HP">
+                      <input type="text" className="admin-db-input" placeholder="08…" value={newBuyerHp} onChange={(e) => setNewBuyerHp(e.target.value)} />
+                    </Field>
+                    <Field label="Email (boleh kosong)" className="is-wide">
+                      <input type="email" className="admin-db-input" value={newBuyerEmail} onChange={(e) => setNewBuyerEmail(e.target.value)} />
+                    </Field>
                     <button type="submit" className="figma-admin-btn-primary" disabled={busyKey === 'buyer-create'}>
-                      {busyKey === 'buyer-create' ? 'Menyimpan...' : '+ Tambah Buyer'}
+                      {busyKey === 'buyer-create' ? 'Menyimpan…' : 'Tambah'}
                     </button>
-                  </form>
-
-                  <form onSubmit={handleSearchBuyers} className="admin-db-box">
-                    <input
-                      type="text"
-                      className="admin-db-input is-grow"
-                      placeholder="Cari buyer di Supabase..."
-                      aria-label="Cari buyer"
-                      value={buyerSearch}
-                      onChange={(e) => setBuyerSearch(e.target.value)}
-                    />
-                    <button type="submit" className="figma-admin-btn-secondary" disabled={busyKey === 'buyer-search'}>
-                      {busyKey === 'buyer-search' ? 'Mencari...' : 'Cari'}
-                    </button>
-                    {buyerSearch && (
-                      <button
-                        type="button"
-                        className="figma-admin-btn-secondary"
-                        onClick={() => {
-                          setBuyerSearch('')
-                          handleSearchBuyers(null, '')
-                        }}
-                      >
-                        Reset
-                      </button>
-                    )}
                   </form>
                 </div>
 
-                <div className="admin-db-list">
+                <SearchBar
+                  value={buyerSearch}
+                  onChange={setBuyerSearch}
+                  onSubmit={handleSearchBuyers}
+                  onReset={() => {
+                    setBuyerSearch('')
+                    handleSearchBuyers(null, '')
+                  }}
+                  busy={busyKey === 'buyer-search'}
+                  placeholder="Cari nama, HP, atau email…"
+                />
+                <ListCount shown={backendBuyers.length} total={dbInfo?.counts?.buyer} unit="buyer" />
+
+                <div className="admin-list">
                   {backendBuyers.length === 0 ? (
                     <div className="admin-db-empty">
                       {apiStatus === 'offline'
-                        ? `Server backend offline${apiError ? ': ' + apiError : '.'}`
-                        : 'Tidak ada data buyer.'}
+                        ? `Database tidak terhubung${apiError ? ': ' + apiError : '.'}`
+                        : 'Tidak ada buyer.'}
                     </div>
                   ) : (
-                    backendBuyers.map((by) => {
-                      const draft = buyerDrafts[by.buyer_id] || {}
-                      const nameVal = draft.nama_buyer !== undefined ? draft.nama_buyer : by.nama_buyer
-                      const hpVal = draft.no_hp !== undefined ? draft.no_hp : (by.no_hp || '')
-                      const emailVal = draft.email !== undefined ? draft.email : (by.email || '')
-                      const isSaving = busyKey === `buyer-save-${by.buyer_id}`
-                      const isDeleting = busyKey === `buyer-del-${by.buyer_id}`
-                      return (
-                        <div key={by.buyer_id} className="admin-db-row">
-                          <span className="admin-db-id">#{by.buyer_id}</span>
-                          <input
-                            type="text"
-                            className="admin-db-input is-grow"
-                            aria-label={`Nama buyer ${by.buyer_id}`}
-                            value={nameVal}
-                            onChange={(e) =>
-                              setBuyerDrafts((prev) => ({
-                                ...prev,
-                                [by.buyer_id]: { ...prev[by.buyer_id], nama_buyer: e.target.value },
-                              }))
-                            }
-                          />
-                          <input
-                            type="text"
-                            className="admin-db-input is-md"
-                            placeholder="No HP"
-                            aria-label={`HP buyer ${by.buyer_id}`}
-                            value={hpVal}
-                            onChange={(e) =>
-                              setBuyerDrafts((prev) => ({
-                                ...prev,
-                                [by.buyer_id]: { ...prev[by.buyer_id], no_hp: e.target.value },
-                              }))
-                            }
-                          />
-                          <input
-                            type="email"
-                            className="admin-db-input is-grow"
-                            placeholder="Email"
-                            aria-label={`Email buyer ${by.buyer_id}`}
-                            value={emailVal}
-                            onChange={(e) =>
-                              setBuyerDrafts((prev) => ({
-                                ...prev,
-                                [by.buyer_id]: { ...prev[by.buyer_id], email: e.target.value },
-                              }))
-                            }
-                          />
-                          <button
-                            type="button"
-                            className="figma-admin-btn-primary"
-                            onClick={() => handleSaveBuyer(by)}
-                            disabled={isSaving || isDeleting}
-                          >
-                            {isSaving ? 'Menyimpan...' : 'Simpan'}
-                          </button>
-                          <button
-                            type="button"
-                            className="admin-delete-btn"
-                            onClick={() => handleDeleteBuyer(by)}
-                            disabled={isSaving || isDeleting}
-                          >
-                            {isDeleting ? 'Menghapus...' : 'Hapus'}
-                          </button>
-                        </div>
-                      )
-                    })
+                    <>
+                      <div className="admin-list-head admin-cols-buyer" aria-hidden="true">
+                        <span>No.</span>
+                        <span>Nama</span>
+                        <span>No. HP</span>
+                        <span>Email</span>
+                        <span />
+                      </div>
+                      {backendBuyers.map((by, i) => {
+                        const draft = buyerDrafts[by.buyer_id] || {}
+                        const nameVal = draft.nama_buyer !== undefined ? draft.nama_buyer : by.nama_buyer
+                        const hpVal = draft.no_hp !== undefined ? draft.no_hp : (by.no_hp || '')
+                        const emailVal = draft.email !== undefined ? draft.email : (by.email || '')
+                        const ubah = (field, v) =>
+                          setBuyerDrafts((prev) => ({ ...prev, [by.buyer_id]: { ...prev[by.buyer_id], [field]: v } }))
+                        return (
+                          <div key={by.buyer_id} className="admin-row admin-cols-buyer">
+                            <span className="admin-row-id" title={`ID buyer di database: ${by.buyer_id}`}>{i + 1}</span>
+                            <Field label="Nama">
+                              <input type="text" className="admin-db-input" value={nameVal} onChange={(e) => ubah('nama_buyer', e.target.value)} />
+                            </Field>
+                            <Field label="No. HP">
+                              <input type="text" className="admin-db-input" placeholder="Belum ada" value={hpVal} onChange={(e) => ubah('no_hp', e.target.value)} />
+                            </Field>
+                            <Field label="Email">
+                              <input type="email" className="admin-db-input" placeholder="Belum ada" value={emailVal} onChange={(e) => ubah('email', e.target.value)} />
+                            </Field>
+                            <RowActions
+                              dirty={Object.keys(draft).length > 0}
+                              saving={busyKey === `buyer-save-${by.buyer_id}`}
+                              deleting={busyKey === `buyer-del-${by.buyer_id}`}
+                              onSave={() => handleSaveBuyer(by)}
+                              onDelete={() => handleDeleteBuyer(by)}
+                            />
+                          </div>
+                        )
+                      })}
+                    </>
                   )}
                 </div>
               </section>
             )}
 
-            {/* ── AKTIVITAS 7: DATABASE PESANAN ── */}
             {activeActivity === 'db-laporan' && <FigmaLaporan />}
             {activeActivity === 'db-laporan-toko' && <FigmaLaporanToko />}
 
+            {/* ── AKTIVITAS 7: DATABASE PESANAN ── */}
             {activeActivity === 'db-orders' && (
-              <section className="figma-admin-panel">
-                <div className="admin-db-toolbar admin-db-batch-toolbar">
-                  <form onSubmit={handleCreateOrder} className="admin-db-box">
-                    <input
-                      type="text"
-                      className="admin-db-input is-grow"
-                      placeholder="Nama buyer..."
-                      aria-label="Nama buyer pesanan"
-                      value={newOrderBuyer}
-                      onChange={(e) => setNewOrderBuyer(e.target.value)}
-                      required
-                    />
-                    <input
-                      type="text"
-                      className="admin-db-input is-grow"
-                      placeholder="Nama produk..."
-                      aria-label="Nama produk pesanan"
-                      value={newOrderProductName}
-                      onChange={(e) => setNewOrderProductName(e.target.value)}
-                      required
-                    />
-                    <input
-                      type="number"
-                      min="1"
-                      className="admin-db-input is-sm"
-                      aria-label="Jumlah item pesanan"
-                      value={newOrderQty}
-                      onChange={(e) => setNewOrderQty(e.target.value)}
-                    />
-                    <input
-                      type="number"
-                      min="0"
-                      className="admin-db-input is-md"
-                      aria-label="Harga satuan pesanan"
-                      value={newOrderPrice}
-                      onChange={(e) => setNewOrderPrice(e.target.value)}
-                    />
+              <section className="figma-admin-panel admin-data-panel">
+                <details className="admin-create admin-create-collapsible">
+                  <summary className="admin-create-title">Catat pesanan manual</summary>
+                  <p className="admin-create-hint">Untuk pesanan yang masuk lewat chat, bukan dari website. Masuk ke batch yang sedang aktif.</p>
+                  <form onSubmit={handleCreateOrder} className="admin-create-form">
+                    <Field label="Nama pembeli" className="is-wide">
+                      <input type="text" className="admin-db-input" value={newOrderBuyer} onChange={(e) => setNewOrderBuyer(e.target.value)} required />
+                    </Field>
+                    <Field label="Nama produk" className="is-wide">
+                      <input type="text" className="admin-db-input" value={newOrderProductName} onChange={(e) => setNewOrderProductName(e.target.value)} required />
+                    </Field>
+                    <Field label="Jumlah">
+                      <input type="number" min="1" className="admin-db-input" value={newOrderQty} onChange={(e) => setNewOrderQty(e.target.value)} />
+                    </Field>
+                    <Field label="Harga satuan (Rp)">
+                      <input type="number" min="0" className="admin-db-input" value={newOrderPrice} onChange={(e) => setNewOrderPrice(e.target.value)} />
+                    </Field>
                     <button type="submit" className="figma-admin-btn-primary" disabled={busyKey === 'order-create'}>
-                      {busyKey === 'order-create' ? 'Menyimpan...' : '+ Buat Pesanan'}
+                      {busyKey === 'order-create' ? 'Menyimpan…' : 'Simpan pesanan'}
                     </button>
                   </form>
+                </details>
 
-                  <form onSubmit={handleSearchOrders} className="admin-db-box">
-                    <input
-                      type="text"
-                      className="admin-db-input is-grow"
-                      placeholder="Cari nama buyer / order ID / batch..."
-                      aria-label="Cari pesanan"
-                      value={orderSearch}
-                      onChange={(e) => setOrderSearch(e.target.value)}
-                    />
-                    <button type="submit" className="figma-admin-btn-secondary" disabled={busyKey === 'order-search'}>
-                      {busyKey === 'order-search' ? 'Mencari...' : 'Cari'}
-                    </button>
-                    {orderSearch && (
-                      <button
-                        type="button"
-                        className="figma-admin-btn-secondary"
-                        onClick={() => {
-                          setOrderSearch('')
-                          handleSearchOrders(null, '')
-                        }}
-                      >
-                        Reset
-                      </button>
-                    )}
-                  </form>
-                </div>
+                <SearchBar
+                  value={orderSearch}
+                  onChange={setOrderSearch}
+                  onSubmit={handleSearchOrders}
+                  onReset={() => {
+                    setOrderSearch('')
+                    handleSearchOrders(null, '')
+                  }}
+                  busy={busyKey === 'order-search'}
+                  placeholder="Cari nama pembeli, nomor pesanan, atau batch…"
+                />
+                <ListCount shown={backendOrders.length} total={dbInfo?.counts?.pesanan} unit="pesanan" />
 
-                <div className="admin-db-list">
+                <div className="admin-list">
                   {backendOrders.length === 0 ? (
                     <div className="admin-db-empty">
                       {apiStatus === 'offline'
-                        ? `Server backend offline${apiError ? ': ' + apiError : '.'}`
-                        : 'Tidak ada data pesanan.'}
+                        ? `Database tidak terhubung${apiError ? ': ' + apiError : '.'}`
+                        : 'Tidak ada pesanan.'}
                     </div>
                   ) : (
-                    backendOrders.map((ord) => {
-                      const draft = orderDrafts[ord.order_id] || {}
-                      const statusVal = draft.status_payment ?? ord.status_payment ?? 'UNPAID'
-                      const metodeVal = draft.metode_id ?? ord.metode_id ?? paymentMethods[0]?.metode_id ?? 1
-                      const isPaid = String(statusVal).toUpperCase() === 'PAID'
-                      const isSaving = busyKey === `order-save-${ord.order_id}`
-                      const isDeleting = busyKey === `order-del-${ord.order_id}`
-                      return (
-                        <div key={ord.order_id} className="admin-db-row admin-db-order-row">
-                          <div className="admin-db-order-top">
-                            <strong>#{ord.order_id} · {ord.nama_buyer}</strong>
-                            <span className="admin-db-order-summary">
-                              Batch {ord.no_batch} · {ord.total_barang} pcs · Rp{Number(ord.total_harga || 0).toLocaleString('id-ID')}
-                            </span>
+                    <>
+                      <div className="admin-list-head admin-cols-order" aria-hidden="true">
+                        <span>No.</span>
+                        <span>Pembeli</span>
+                        <span>Isi pesanan</span>
+                        <span>Pembayaran</span>
+                        <span>Metode bayar</span>
+                        <span />
+                      </div>
+                      {backendOrders.map((ord, i) => {
+                        const draft = orderDrafts[ord.order_id] || {}
+                        const statusVal = draft.status_payment ?? ord.status_payment ?? 'UNPAID'
+                        const metodeVal = draft.metode_id ?? ord.metode_id ?? paymentMethods[0]?.metode_id ?? 1
+                        const isPaid = String(statusVal).toUpperCase() === 'PAID'
+                        const ubah = (field, v) =>
+                          setOrderDrafts((prev) => ({ ...prev, [ord.order_id]: { ...prev[ord.order_id], [field]: v } }))
+                        return (
+                          <div key={ord.order_id} className="admin-row admin-cols-order">
+                            <span className="admin-row-id" title={`ID pesanan di database: ${ord.order_id}`}>{i + 1}</span>
+                            <div className="admin-row-title">
+                              <strong>{ord.nama_buyer}</strong>
+                              <span className="admin-row-sub">{formatBatchLabel(ord.no_batch)}</span>
+                            </div>
+                            <div className="admin-row-title">
+                              <strong>{rupiahAdmin(ord.total_harga)}</strong>
+                              <span className="admin-row-sub">{ord.total_barang} kartu</span>
+                            </div>
+                            <Field label="Pembayaran">
+                              <select
+                                className={`admin-db-select ${isPaid ? 'is-paid' : 'is-unpaid'}`}
+                                value={statusVal}
+                                onChange={(e) => ubah('status_payment', e.target.value)}
+                              >
+                                <option value="UNPAID">Belum lunas</option>
+                                <option value="PAID">Lunas</option>
+                              </select>
+                            </Field>
+                            <Field label="Metode bayar">
+                              <select className="admin-db-select" value={metodeVal} onChange={(e) => ubah('metode_id', Number(e.target.value))}>
+                                {(paymentMethods.length > 0 ? paymentMethods : [{ metode_id: 1, nama_metode: 'QRIS' }]).map((m) => (
+                                  <option key={m.metode_id} value={m.metode_id}>{m.nama_metode}</option>
+                                ))}
+                              </select>
+                            </Field>
+                            <RowActions
+                              dirty={Object.keys(draft).length > 0}
+                              saving={busyKey === `order-save-${ord.order_id}`}
+                              deleting={busyKey === `order-del-${ord.order_id}`}
+                              onSave={() => handleSaveOrder(ord)}
+                              onDelete={() => handleDeleteOrder(ord)}
+                            />
                           </div>
-                          <div className="admin-db-order-controls">
-                            <select
-                              className={`admin-db-select ${isPaid ? 'is-paid' : 'is-unpaid'}`}
-                              aria-label={`Status pembayaran ${ord.order_id}`}
-                              value={statusVal}
-                              onChange={(e) =>
-                                setOrderDrafts((prev) => ({
-                                  ...prev,
-                                  [ord.order_id]: { ...prev[ord.order_id], status_payment: e.target.value },
-                                }))
-                              }
-                            >
-                              <option value="UNPAID">UNPAID</option>
-                              <option value="PAID">PAID</option>
-                            </select>
-                            <select
-                              className="admin-db-select is-grow"
-                              aria-label={`Metode pembayaran ${ord.order_id}`}
-                              value={metodeVal}
-                              onChange={(e) =>
-                                setOrderDrafts((prev) => ({
-                                  ...prev,
-                                  [ord.order_id]: { ...prev[ord.order_id], metode_id: Number(e.target.value) },
-                                }))
-                              }
-                            >
-                              {(paymentMethods.length > 0 ? paymentMethods : [{ metode_id: 1, nama_metode: 'QRIS' }]).map((m) => (
-                                <option key={m.metode_id} value={m.metode_id}>{m.nama_metode}</option>
-                              ))}
-                            </select>
-                            <button
-                              type="button"
-                              className="figma-admin-btn-primary"
-                              onClick={() => handleSaveOrder(ord)}
-                              disabled={isSaving || isDeleting}
-                            >
-                              {isSaving ? 'Menyimpan...' : 'Simpan'}
-                            </button>
-                            <button
-                              type="button"
-                              className="admin-delete-btn"
-                              onClick={() => handleDeleteOrder(ord)}
-                              disabled={isSaving || isDeleting}
-                            >
-                              {isDeleting ? 'Menghapus...' : 'Hapus'}
-                            </button>
-                          </div>
-                        </div>
-                      )
-                    })
+                        )
+                      })}
+                    </>
                   )}
                 </div>
               </section>
@@ -2351,7 +2135,7 @@ export default function FigmaAdmin() {
         </div>
       </div>
 
-      {/* ── MODAL EDIT STATUS & SLOT PHOTOCARD ── */}
+      {/* ── MODAL EDIT STATUS & STOK PHOTOCARD ── */}
       {editingCard && (
         <div className="admin-modal-overlay" onClick={handleCloseEdit} role="dialog" aria-modal="true" aria-labelledby="admin-edit-modal-title">
           <div className="admin-edit-modal" onClick={(e) => e.stopPropagation()}>
@@ -2403,13 +2187,13 @@ export default function FigmaAdmin() {
 
               <div className="edit-form-group">
                 <label className="edit-form-label">
-                  Jumlah Sisa Stok Kartu {editStatus === 'Pre-Order' ? '(Cadangan saat beralih Ready Stock)' : '*'}
+                  Sisa Stok Kartu {editStatus === 'Pre-Order' ? '(dipakai saat beralih ke Ready Stock)' : '*'}
                 </label>
-                <div className="edit-slot-stepper">
+                <div className="edit-stok-stepper">
                   <button
                     type="button"
-                    className="slot-stepper-btn btn-minus"
-                    onClick={() => handleAdjustEditSlot(-1)}
+                    className="stok-stepper-btn btn-minus"
+                    onClick={() => handleAdjustEditStok(-1)}
                     title="Kurangi 1 stok"
                     aria-label="Kurangi 1 stok"
                   >
@@ -2418,14 +2202,14 @@ export default function FigmaAdmin() {
                   <input
                     type="number"
                     min="0"
-                    value={editSlots}
-                    onChange={(e) => setEditSlots(Math.max(0, parseInt(e.target.value, 10) || 0))}
-                    className="slot-stepper-input"
+                    value={editStok}
+                    onChange={(e) => setEditStok(Math.max(0, parseInt(e.target.value, 10) || 0))}
+                    className="stok-stepper-input"
                   />
                   <button
                     type="button"
-                    className="slot-stepper-btn btn-plus"
-                    onClick={() => handleAdjustEditSlot(1)}
+                    className="stok-stepper-btn btn-plus"
+                    onClick={() => handleAdjustEditStok(1)}
                     title="Tambah 1 stok"
                     aria-label="Tambah 1 stok"
                   >
@@ -2433,13 +2217,13 @@ export default function FigmaAdmin() {
                   </button>
                 </div>
 
-                <div className="edit-slot-shortcuts">
+                <div className="edit-stok-shortcuts">
                   <span className="shortcuts-label">Ubah Cepat:</span>
-                  <button type="button" onClick={() => handleAdjustEditSlot(-5)} className="slot-pill-btn">-5</button>
-                  <button type="button" onClick={() => handleAdjustEditSlot(-1)} className="slot-pill-btn">-1</button>
-                  <button type="button" onClick={() => handleAdjustEditSlot(1)} className="slot-pill-btn">+1</button>
-                  <button type="button" onClick={() => handleAdjustEditSlot(5)} className="slot-pill-btn">+5</button>
-                  <button type="button" onClick={() => handleAdjustEditSlot(10)} className="slot-pill-btn">+10</button>
+                  <button type="button" onClick={() => handleAdjustEditStok(-5)} className="stok-pill-btn">-5</button>
+                  <button type="button" onClick={() => handleAdjustEditStok(-1)} className="stok-pill-btn">-1</button>
+                  <button type="button" onClick={() => handleAdjustEditStok(1)} className="stok-pill-btn">+1</button>
+                  <button type="button" onClick={() => handleAdjustEditStok(5)} className="stok-pill-btn">+5</button>
+                  <button type="button" onClick={() => handleAdjustEditStok(10)} className="stok-pill-btn">+10</button>
                 </div>
               </div>
 
@@ -2468,12 +2252,23 @@ export default function FigmaAdmin() {
                 </div>
               </div>
 
+              <div className="edit-form-group">
+                <label className="edit-form-label">Link foto</label>
+                <input
+                  type="url"
+                  value={editGambar}
+                  onChange={(e) => setEditGambar(e.target.value)}
+                  placeholder="Kosongkan untuk memakai foto bawaan"
+                  className="edit-text-input"
+                />
+              </div>
+
               <div className="admin-edit-modal-actions">
                 <button type="button" className="edit-btn-cancel" onClick={handleCloseEdit}>
                   Batal
                 </button>
-                <button type="submit" className="edit-btn-save">
-                  Simpan Perubahan
+                <button type="submit" className="edit-btn-save" disabled={katalogBusy}>
+                  {katalogBusy ? 'Menyimpan…' : 'Simpan Perubahan'}
                 </button>
               </div>
             </form>

@@ -1,5 +1,5 @@
 import { createContext, useContext, useState, useEffect, useCallback } from 'react'
-import { FIGMA_CATALOG_CARDS, DEFAULT_GROUPS } from '../data/figmaCatalog'
+import { tampilanBawaan } from '../data/figmaCatalog'
 import {
   API_BASE_URL,
   checkHealth,
@@ -21,13 +21,16 @@ import {
   payOrder,
   updateOrder,
   deleteOrder,
+  fetchKatalog,
+  createKatalogCard,
+  updateKatalogCard,
+  saveKatalogUrutan,
+  createBand,
+  deleteBand,
 } from '../services/api'
 
 const SESSION_KEY = 'closerz_user_session'
 const REGISTERED_USERS_KEY = 'closerz_registered_users'
-const SLOTS_STORAGE_KEY = 'closerz_card_slots'
-const GROUPS_STORAGE_KEY = 'closerz_admin_groups'
-const CARDS_STORAGE_KEY = 'closerz_admin_cards'
 const ORDERS_STORAGE_KEY = 'closerz_user_orders'
 const THEME_STORAGE_KEY = 'closerz_theme'
 const ACTIVE_BATCH_STORAGE_KEY = 'closerz_active_batch'
@@ -72,107 +75,77 @@ const getInitialActiveBatch = () => {
   return null
 }
 
-// Data bawaan yang SUDAH pernah dimuat browser ini. Data bawaan baru (mis. band
-// yang ditambahkan belakangan) otomatis ikut tampil, sedangkan data bawaan yang
-// sengaja dihapus admin tidak muncul kembali.
-const SEEN_DEFAULTS_KEY = 'closerz_seen_defaults'
-
-const readSeenDefaults = () => {
+// Dulu katalog, sisa stok, dan grup disimpan di browser. Sekarang semuanya ada
+// di database, jadi sisa data lama di browser dibersihkan sekali saat aplikasi dibuka.
+const KEY_KATALOG_LAMA = [
+  'closerz_admin_cards',
+  'closerz_card_stok',
+  'closerz_card_slots',
+  'closerz_admin_groups',
+  'closerz_seen_defaults',
+]
+const bersihkanKatalogLama = () => {
   try {
-    const parsed = JSON.parse(localStorage.getItem(SEEN_DEFAULTS_KEY) || 'null')
-    if (parsed && Array.isArray(parsed.groups) && Array.isArray(parsed.cards)) return parsed
-  } catch { }
-  return null
-}
-
-const markDefaultsSeen = () => {
-  try {
-    localStorage.setItem(
-      SEEN_DEFAULTS_KEY,
-      JSON.stringify({ groups: DEFAULT_GROUPS.map((g) => g.id), cards: FIGMA_CATALOG_CARDS.map((c) => c.id) })
-    )
+    KEY_KATALOG_LAMA.forEach((k) => localStorage.removeItem(k))
   } catch { }
 }
 
-// Sebelum fitur ini ada, browser hanya pernah melihat 7 kartu CYE awal
-const LEGACY_SEEN = { groups: ['cye'], cards: [201, 202, 203, 204, 205, 206, 207] }
-
-const getInitialGroups = () => {
-  try {
-    const saved = localStorage.getItem(GROUPS_STORAGE_KEY)
-    if (saved) {
-      const parsed = JSON.parse(saved)
-      if (Array.isArray(parsed) && parsed.length > 0) {
-        const seen = readSeenDefaults() || LEGACY_SEEN
-        const missing = DEFAULT_GROUPS.filter(
-          (g) =>
-            !seen.groups.includes(g.id) &&
-            !parsed.some((p) => (p.name || '').toLowerCase() === g.name.toLowerCase())
-        )
-        return [...parsed, ...missing]
-      }
-    }
-  } catch { }
-  return DEFAULT_GROUPS
+// Baris v_katalog dari database → bentuk kartu yang dipakai halaman website & admin.
+// nama_barang berformat "MEMBER - edisi".
+const kartuDariDb = (row) => {
+  const nama = String(row.nama_barang || '')
+  const pisah = nama.indexOf(' - ')
+  const name = row.nama_member || (pisah > 0 ? nama.slice(0, pisah) : nama)
+  const edition = pisah > 0 ? nama.slice(pisah + 3) : nama
+  const group = row.nama_band || '-'
+  const status = row.jenis_stok === 'READY' ? 'Ready Stock' : 'Pre-Order'
+  const sisa = Number(row.sisa_stok) || 0
+  const bawaan = tampilanBawaan(group, name)
+  return {
+    id: row.product_id,
+    backendProductId: row.product_id,
+    bandId: row.band_id,
+    memberId: row.member_id,
+    name,
+    group,
+    edition,
+    status,
+    sisaStok: sisa,
+    // Pre-Order tidak dibatasi stok
+    stok: status === 'Pre-Order' ? 99 : sisa,
+    stock: status === 'Pre-Order' ? 99 : sisa,
+    price: Number(row.harga) || 0,
+    gambarUrl: row.gambar_url || '',
+    image: row.gambar_url || bawaan.image,
+    gradient: bawaan.gradient,
+    imagePosition: bawaan.imagePosition,
+    imageCredit: row.gambar_url ? '' : bawaan.imageCredit,
+  }
 }
 
-const getInitialCards = () => {
-  try {
-    const saved = localStorage.getItem(CARDS_STORAGE_KEY)
-    if (saved) {
-      const parsed = JSON.parse(saved)
-      if (Array.isArray(parsed) && parsed.length > 0) {
-        // Kartu bawaan baru yang belum pernah dimuat browser ini ikut ditambahkan
-        const seen = readSeenDefaults() || LEGACY_SEEN
-        const missing = FIGMA_CATALOG_CARDS.filter(
-          (dc) => !seen.cards.includes(dc.id) && !parsed.some((c) => c.id === dc.id)
-        )
-        // Sinkronkan status Pre-Order & Ready Stock untuk kartu default CYE
-        return [...parsed, ...missing].map((c) => {
-          const defaultRef = FIGMA_CATALOG_CARDS.find((dc) => dc.id === c.id || dc.name?.toLowerCase() === c.name?.toLowerCase())
-          if (defaultRef) {
-            return {
-              ...c,
-              status: defaultRef.status,
-              image: defaultRef.image, // Selalu gunakan asset foto member terbaru yang valid
-              imagePosition: defaultRef.imagePosition,
-              imageCredit: defaultRef.imageCredit,
-              slots: defaultRef.status === 'Pre-Order' ? 99 : (c.slots !== undefined ? c.slots : defaultRef.slots),
-            }
-          }
-          return c
-        })
-      }
-    }
-  } catch { }
-  return FIGMA_CATALOG_CARDS
+// Ambil SEMUA baris dari endpoint daftar. Server membatasi 200 baris per
+// permintaan, jadi diambil bertahap sampai jumlahnya sama dengan total di database.
+const BARIS_PER_HALAMAN = 200
+const ambilSemua = async (fetchFn, key, params = {}) => {
+  const rows = []
+  for (let offset = 0; ; offset += BARIS_PER_HALAMAN) {
+    const res = await fetchFn({ ...params, limit: BARIS_PER_HALAMAN, offset })
+    const page = Array.isArray(res?.[key]) ? res[key] : []
+    rows.push(...page)
+    const total = Number(res?.total ?? rows.length)
+    if (page.length < BARIS_PER_HALAMAN || rows.length >= total) break
+  }
+  return rows
 }
 
-const getInitialSlots = (cards) => {
-  try {
-    const saved = localStorage.getItem(SLOTS_STORAGE_KEY)
-    if (saved) {
-      const parsed = JSON.parse(saved)
-      if (parsed && typeof parsed === 'object') {
-        const next = { ...parsed }
-        // Pastikan kartu Pre-Order slotnya tidak 0
-        cards.forEach((c) => {
-          if (c.status === 'Pre-Order') {
-            next[c.id] = 99
-          } else if (next[c.id] === undefined) {
-            next[c.id] = c.slots
-          }
-        })
-        return next
-      }
-    }
-  } catch { }
-  const initial = {}
-  cards.forEach((c) => {
-    initial[c.id] = c.slots
-  })
-  return initial
-}
+const grupDariDb = (row) => ({
+  id: row.band_id,
+  bandId: row.band_id,
+  name: row.nama_band,
+  fullName: row.nama_lengkap || row.nama_band,
+  jumlahKartu: row.jumlah_kartu ?? 0,
+  jumlahProduk: row.jumlah_produk ?? 0,
+})
 
 const AppCtx = createContext(null)
 
@@ -216,20 +189,33 @@ export function AppProvider({ children }) {
     return registeredUsers.some((u) => u.email.toLowerCase() === cleanEmail)
   }
 
-  // Dynamic Groups & Cards for Admin and Catalog
-  const [groups, setGroups] = useState(getInitialGroups)
-  const [catalogCards, setCatalogCards] = useState(getInitialCards)
+  // Katalog website & grup K-Pop: dibaca dari database (GET /api/katalog)
+  const [groups, setGroups] = useState([])
+  const [catalogCards, setCatalogCards] = useState([])
+  const [katalogStatus, setKatalogStatus] = useState('loading') // 'loading' | 'ok' | 'error'
 
-  // Catat data bawaan yang sudah dimuat, supaya yang dihapus admin tidak muncul lagi
-  useEffect(() => {
-    markDefaultsSeen()
+  const refreshKatalog = useCallback(async () => {
+    try {
+      const res = await fetchKatalog()
+      setCatalogCards(Array.isArray(res?.cards) ? res.cards.map(kartuDariDb) : [])
+      setGroups(Array.isArray(res?.groups) ? res.groups.map(grupDariDb) : [])
+      setKatalogStatus('ok')
+      return true
+    } catch {
+      setKatalogStatus('error')
+      return false
+    }
   }, [])
+
+  useEffect(() => {
+    bersihkanKatalogLama()
+    refreshKatalog()
+  }, [refreshKatalog])
 
   // Cart & Orders
   const [cart, setCart] = useState([])
   const [orders, setOrders] = useState(getInitialOrders)
   const [toast, setToast] = useState(null)
-  const [slots, setSlots] = useState(() => getInitialSlots(catalogCards))
 
   // Theme State ('dark' | 'light')
   const [theme, setTheme] = useState(() => {
@@ -267,11 +253,12 @@ export function AppProvider({ children }) {
 
   const refreshBackendData = useCallback(async () => {
     try {
-      const [healthRes, produkRes, ordersRes, buyersRes] = await Promise.all([
+      const [healthRes, produkRes, semuaProduk, semuaPesanan, semuaBuyer] = await Promise.all([
         checkHealth(),
         fetchProdukAndBatches(),
-        fetchOrders({ limit: 30 }),
-        fetchBuyers({ limit: 30 }),
+        ambilSemua(fetchProducts, 'products'),
+        ambilSemua(fetchOrders, 'orders'),
+        ambilSemua(fetchBuyers, 'buyers'),
       ])
       setDbInfo({
         mode: healthRes?.mode || null,
@@ -294,12 +281,12 @@ export function AppProvider({ children }) {
           localStorage.removeItem(ACTIVE_BATCH_STORAGE_KEY)
         }
       } catch { }
-      setBackendProducts(Array.isArray(produkRes?.products) ? produkRes.products : [])
+      setBackendProducts(semuaProduk)
       setPaymentMethods(Array.isArray(produkRes?.payment_methods) ? produkRes.payment_methods : [])
       setBatchStatuses(Array.isArray(produkRes?.statuses) ? produkRes.statuses : [])
       setRegions(Array.isArray(produkRes?.regions) ? produkRes.regions : [])
-      setBackendOrders(Array.isArray(ordersRes?.orders) ? ordersRes.orders : [])
-      setBackendBuyers(Array.isArray(buyersRes?.buyers) ? buyersRes.buyers : [])
+      setBackendOrders(semuaPesanan)
+      setBackendBuyers(semuaBuyer)
       setApiStatus('connected')
       setApiError(null)
       return true
@@ -349,9 +336,10 @@ export function AppProvider({ children }) {
       statusPayment: 'UNPAID',
     }
 
-    // Kirim pesanan ke Backend PHP + MySQL jika tersedia
+    // Kirim pesanan ke backend (Express + Supabase PostgreSQL)
     try {
-      const activeBatchId = orderData.batchId || (batches[0]?.batch_id ? Number(batches[0].batch_id) : 0)
+      // Pesanan masuk ke batch yang sedang aktif di website (0 → server memilih batch aktif)
+      const activeBatchId = Number(orderData.batchId || activeBatch?.batch_id || 0)
       const noteParts = [
         `Kode: ${newOrder.id}`,
         newOrder.phone ? `HP: ${newOrder.phone}` : '',
@@ -363,14 +351,20 @@ export function AppProvider({ children }) {
       const res = await createOrder({
         kode_pesanan: newOrder.id, // kode GCZ yang dipegang buyer, disimpan di pesanan.kode_pesanan
         nama_buyer: newOrder.recipientName || user?.name || user?.email || 'Guest',
+        // Kontak buyer disimpan di tabel buyer supaya tampil di panel admin
+        no_hp: newOrder.phone || null,
+        email: user?.email || orderData.email || null,
         batch_id: activeBatchId,
         metode_id: orderData.metodeId ?? null,
         notes: noteParts.join(' | '),
         items: (orderData.items || []).map((item) => ({
-          product_id: Number(item.backendProductId) || 0,
+          // product_id → server memakai harga & cek sisa stok dari database
+          product_id: Number(item.backendProductId || item.id) || 0,
           nama_barang: `${item.name}${item.edition ? ' - ' + item.edition : ''}`,
           jumlah_barang: item.qty || 1,
           harga_barang: item.price || 0,
+          // status kartu saat dibeli → detail_pesanan.jenis_stok (laporan PO vs Ready)
+          jenis_stok: item.status === 'Pre-Order' ? 'PO' : 'READY',
         })),
       })
 
@@ -381,9 +375,16 @@ export function AppProvider({ children }) {
       setApiError(null)
       refreshBackendData()
     } catch (err) {
+      // Ditolak server (mis. stok Ready sudah habis) → pesanan tidak dibuat
+      if (err?.status >= 400 && err?.status < 500) {
+        refreshKatalog()
+        return { rejected: true, message: err.message }
+      }
       newOrder.backendSynced = false
       newOrder.backendSyncError = err?.message || 'Backend offline'
     }
+    // Sisa stok terbaru dari database
+    refreshKatalog()
 
     setOrders((prev) => [newOrder, ...prev])
     return newOrder
@@ -393,20 +394,6 @@ export function AppProvider({ children }) {
   const userOrders = user?.email
     ? orders.filter((o) => (o.userEmail || '').toLowerCase() === user.email.toLowerCase())
     : []
-
-  // Sync groups to localStorage
-  useEffect(() => {
-    try {
-      localStorage.setItem(GROUPS_STORAGE_KEY, JSON.stringify(groups))
-    } catch { }
-  }, [groups])
-
-  // Sync cards to localStorage
-  useEffect(() => {
-    try {
-      localStorage.setItem(CARDS_STORAGE_KEY, JSON.stringify(catalogCards))
-    } catch { }
-  }, [catalogCards])
 
   const showToast = (msg) => {
     setToast(msg)
@@ -426,13 +413,11 @@ export function AppProvider({ children }) {
     setCart([])
   }
 
-  const getCardSlot = (cardId) => {
+  // Sisa stok dari database. Pre-Order selalu bisa dipesan (tidak dibatasi stok).
+  const getCardStok = (cardId) => {
     const found = catalogCards.find((c) => c.id === cardId)
-    if (found && found.status === 'Pre-Order') {
-      return 99 // Pre-Order selalu bisa dipesan dan tidak pernah slot habis
-    }
-    if (slots[cardId] !== undefined) return slots[cardId]
-    return found ? found.slots : 0
+    if (!found) return 0
+    return found.status === 'Pre-Order' ? 99 : found.sisaStok
   }
 
   // Tambah photocard ke keranjang
@@ -443,16 +428,14 @@ export function AppProvider({ children }) {
       return false
     }
 
-    const catalogRef =
-      catalogCards.find((c) => c.id === card.id || c.name?.toLowerCase() === card.name?.toLowerCase()) ||
-      FIGMA_CATALOG_CARDS.find((dc) => dc.id === card.id || dc.name?.toLowerCase() === card.name?.toLowerCase())
+    const catalogRef = catalogCards.find((c) => c.id === card.id)
 
     const trueStatus = card.status || (catalogRef ? catalogRef.status : 'Ready Stock')
     const isPO = trueStatus === 'Pre-Order'
-    const availableSlot = getCardSlot(card.id)
+    const availableStok = getCardStok(card.id)
 
-    // Untuk Ready Stock, cek ketersediaan slot. Untuk Pre-Order, selalu bisa dipesan!
-    if (!isPO && availableSlot <= 0) {
+    // Untuk Ready Stock, cek ketersediaan stok. Untuk Pre-Order, selalu bisa dipesan!
+    if (!isPO && availableStok <= 0) {
       showToast(`Stok ${card.name} sudah habis!`)
       return false
     }
@@ -466,7 +449,7 @@ export function AppProvider({ children }) {
         const currentQty = next[existingIndex].qty || 1
         const newQty = isPO
           ? currentQty + qty
-          : Math.min(availableSlot, currentQty + qty)
+          : Math.min(availableStok, currentQty + qty)
         next[existingIndex] = {
           ...next[existingIndex],
           status: trueStatus,
@@ -483,8 +466,8 @@ export function AppProvider({ children }) {
             image: validImage,
             type: card.type || card.edition || 'Photocard',
             edition: card.edition || card.type || 'Photocard',
-            qty: isPO ? qty : Math.min(availableSlot, qty),
-            stock: availableSlot,
+            qty: isPO ? qty : Math.min(availableStok, qty),
+            stock: availableStok,
           },
         ]
       }
@@ -503,7 +486,7 @@ export function AppProvider({ children }) {
       prev.map((item) => {
         if (item.id === id) {
           const isPO = item.status === 'Pre-Order'
-          const maxAvailable = getCardSlot(id)
+          const maxAvailable = getCardStok(id)
           const limit = isPO ? newQty : Math.min(maxAvailable, newQty)
           return { ...item, qty: limit }
         }
@@ -518,98 +501,56 @@ export function AppProvider({ children }) {
 
   const clear = () => setCart([])
 
-  const reduceSlots = (orderedItems) => {
-    setSlots((prev) => {
-      const next = { ...prev }
-      orderedItems.forEach((item) => {
-        // Pre-Order tidak memiliki batasan sisa slot
-        if (item.status === 'Pre-Order') return
-        const current = next[item.id] !== undefined ? next[item.id] : (item.slots || 10)
-        const qty = item.qty || 1
-        next[item.id] = Math.max(0, current - qty)
-      })
-      try {
-        localStorage.setItem(SLOTS_STORAGE_KEY, JSON.stringify(next))
-      } catch { }
-      return next
-    })
+  // ── ADMIN: KATALOG & GRUP (disimpan ke database) ──
+  // Semua fungsi mengembalikan true/false dan menampilkan pesan lewat toast.
+  const jalankan = async (aksi, pesanBerhasil) => {
+    try {
+      await aksi()
+      await refreshKatalog()
+      if (pesanBerhasil) showToast(pesanBerhasil)
+      return true
+    } catch (err) {
+      showToast(err?.message || 'Gagal menyimpan ke database')
+      return false
+    }
+  }
 
-    // Update catalogCards juga agar sinkron di dashboard admin
-    setCatalogCards((prev) =>
-      prev.map((c) => {
-        if (c.status === 'Pre-Order') return c
-        const boughtItem = orderedItems.find((oi) => oi.id === c.id)
-        if (boughtItem) {
-          const newSlot = Math.max(0, (c.slots || 10) - (boughtItem.qty || 1))
-          return { ...c, slots: newSlot, stock: newSlot }
-        }
-        return c
-      })
+  const addGroup = (groupData) => {
+    const nama = (groupData.name || '').trim().toUpperCase()
+    if (!nama) return Promise.resolve(false)
+    return jalankan(
+      () => createBand({ nama_band: nama, nama_lengkap: (groupData.fullName || '').trim() || nama }),
+      `Grup ${nama} berhasil ditambahkan!`
     )
   }
 
-  // ── ADMIN ACTIONS ──
-  const addGroup = (groupData) => {
-    const trimmedName = (groupData.name || '').trim().toUpperCase()
-    if (!trimmedName) return false
-    const id = trimmedName.toLowerCase().replace(/\s+/g, '-')
-    if (groups.some((g) => g.name === trimmedName)) {
-      showToast(`Grup ${trimmedName} sudah ada!`)
-      return false
-    }
-    const newGroup = {
-      id,
-      name: trimmedName,
-      fullName: groupData.fullName || trimmedName,
-    }
-    setGroups((prev) => [...prev, newGroup])
-    showToast(`Grup ${trimmedName} berhasil ditambahkan!`)
-    return true
-  }
+  const deleteGroup = (group) =>
+    jalankan(() => deleteBand(group.bandId), `Grup ${group.name} berhasil dihapus.`)
 
-  const deleteGroup = (groupName) => {
-    if (groups.length <= 1) {
-      showToast('Minimal harus ada 1 grup di sistem!')
-      return false
-    }
-    setGroups((prev) => prev.filter((g) => g.name !== groupName))
-    setCatalogCards((prev) => prev.filter((c) => c.group !== groupName))
-    showToast(`Grup ${groupName} dan kartunya berhasil dihapus.`)
-    return true
-  }
-
+  // cardData: { bandId, name, edition, status, stok, price, gambarUrl }
   const addCard = (cardData) => {
-    const newId = Date.now()
-    const newCard = {
-      ...cardData,
-      id: newId,
-      status: cardData.status || 'Ready Stock',
-      slots: Number(cardData.slots) || 10,
-      stock: Number(cardData.slots) || 10,
-      price: Number(cardData.price) || 18000,
-      name: (cardData.name || 'Member').trim().toUpperCase(),
-      group: (cardData.group || 'CYE').trim().toUpperCase(),
-      edition: cardData.edition || 'Photocard Album Ver. A',
-      image: cardData.image || null,
-    }
-    setCatalogCards((prev) => [...prev, newCard])
-    setSlots((prev) => ({ ...prev, [newId]: newCard.slots }))
-    createProduct({
-      nama_barang: `${newCard.name} - ${newCard.edition}`,
-      harga: newCard.price,
-      gambar_url: typeof newCard.image === 'string' && newCard.image.startsWith('http') ? newCard.image : null,
-    })
-      .then(() => refreshBackendData())
-      .catch(() => {})
-    showToast(`Photocard ${newCard.name} (${newCard.status}) berhasil ditambahkan ke katalog!`)
-    return true
+    const name = (cardData.name || '').trim().toUpperCase()
+    return jalankan(
+      () =>
+        createKatalogCard({
+          band_id: cardData.bandId,
+          nama_member: name,
+          edisi: (cardData.edition || '').trim() || 'Photocard Album Ver. A',
+          harga: Number(cardData.price) || 0,
+          jenis_stok: cardData.status === 'Pre-Order' ? 'PO' : 'READY',
+          sisa_stok: Math.max(0, Number(cardData.stok) || 0),
+          gambar_url: (cardData.gambarUrl || '').trim() || null,
+        }),
+      `Photocard ${name} (${cardData.status}) berhasil ditambahkan ke katalog!`
+    )
   }
 
   // ── SUPABASE CRUD ACTIONS ──
-  const searchDbProducts = async (search = '', limit = 30, offset = 0) => {
-    const res = await fetchProducts({ search, limit, offset })
-    if (Array.isArray(res?.products)) setBackendProducts(res.products)
-    return res
+  // Pencarian di halaman admin: semua hasil yang cocok ditampilkan (tidak dipotong)
+  const searchDbProducts = async (search = '') => {
+    const rows = await ambilSemua(fetchProducts, 'products', { search })
+    setBackendProducts(rows)
+    return rows
   }
 
   const createDbProduct = async (payload) => {
@@ -621,15 +562,15 @@ export function AppProvider({ children }) {
 
   const updateDbProduct = async (productId, payload) => {
     const res = await updateProduct(productId, payload)
-    await refreshBackendData()
-    showToast(`Produk #${productId} berhasil diperbarui!`)
+    await Promise.all([refreshBackendData(), refreshKatalog()])
+    showToast('Produk berhasil diperbarui!')
     return res
   }
 
   const deleteDbProduct = async (productId) => {
     const res = await deleteProduct(productId)
-    await refreshBackendData()
-    showToast(`Produk #${productId} berhasil dihapus!`)
+    await Promise.all([refreshBackendData(), refreshKatalog()])
+    showToast('Produk berhasil dihapus!')
     return res
   }
 
@@ -665,10 +606,10 @@ export function AppProvider({ children }) {
     return res
   }
 
-  const searchDbBuyers = async (search = '', limit = 30, offset = 0) => {
-    const res = await fetchBuyers({ search, limit, offset })
-    if (Array.isArray(res?.buyers)) setBackendBuyers(res.buyers)
-    return res
+  const searchDbBuyers = async (search = '') => {
+    const rows = await ambilSemua(fetchBuyers, 'buyers', { search })
+    setBackendBuyers(rows)
+    return rows
   }
 
   const createDbBuyer = async (payload) => {
@@ -681,27 +622,27 @@ export function AppProvider({ children }) {
   const updateDbBuyer = async (buyerId, payload) => {
     const res = await updateBuyer(buyerId, payload)
     await refreshBackendData()
-    showToast(`Buyer #${buyerId} berhasil diperbarui!`)
+    showToast('Buyer berhasil diperbarui!')
     return res
   }
 
   const deleteDbBuyer = async (buyerId) => {
     const res = await deleteBuyer(buyerId)
     await refreshBackendData()
-    showToast(`Buyer #${buyerId} berhasil dihapus!`)
+    showToast('Buyer berhasil dihapus!')
     return res
   }
 
-  const searchDbOrders = async (search = '', status = '', limit = 30, offset = 0) => {
-    const res = await fetchOrders({ search, status, limit, offset })
-    if (Array.isArray(res?.orders)) setBackendOrders(res.orders)
-    return res
+  const searchDbOrders = async (search = '', status = '') => {
+    const rows = await ambilSemua(fetchOrders, 'orders', { search, status })
+    setBackendOrders(rows)
+    return rows
   }
 
   const createDbOrder = async (payload) => {
     const res = await createOrder(payload)
-    await refreshBackendData()
-    showToast(`Pesanan #${res?.order_id || ''} berhasil dibuat di Supabase!`)
+    await Promise.all([refreshBackendData(), refreshKatalog()])
+    showToast(`Pesanan ${res?.kode_pesanan || ''} berhasil dibuat!`)
     return res
   }
 
@@ -712,129 +653,70 @@ export function AppProvider({ children }) {
       status_payment: statusPayment,
     })
     await refreshBackendData()
-    showToast(`Pembayaran pesanan #${orderId} diperbarui (${statusPayment})`)
+    showToast(`Pembayaran pesanan diperbarui (${statusPayment === 'PAID' ? 'lunas' : 'belum lunas'})`)
     return res
   }
 
   const updateDbOrder = async (orderId, payload) => {
     const res = await updateOrder(orderId, payload)
     await refreshBackendData()
-    showToast(`Pesanan #${orderId} berhasil diperbarui!`)
+    showToast('Pesanan berhasil diperbarui!')
     return res
   }
 
   const deleteDbOrder = async (orderId) => {
     const res = await deleteOrder(orderId)
-    await refreshBackendData()
-    showToast(`Pesanan #${orderId} berhasil dihapus!`)
+    await Promise.all([refreshBackendData(), refreshKatalog()])
+    showToast('Pesanan berhasil dihapus!')
     return res
   }
 
-  const increaseSlot = (cardId, amount = 1) => {
-    setSlots((prev) => {
-      const current = prev[cardId] !== undefined ? prev[cardId] : 0
-      const next = { ...prev, [cardId]: current + amount }
-      try {
-        localStorage.setItem(SLOTS_STORAGE_KEY, JSON.stringify(next))
-      } catch { }
-      return next
-    })
-    setCatalogCards((prev) =>
-      prev.map((c) =>
-        c.id === cardId
-          ? { ...c, slots: (c.slots || 0) + amount, stock: (c.slots || 0) + amount }
-          : c
-      )
-    )
-    showToast(`Stok kartu berhasil ditambah (+${amount})!`)
-  }
-
-  const setCardSlotDirect = (cardId, newTotal) => {
-    const val = Math.max(0, Number(newTotal) || 0)
-    setSlots((prev) => {
-      const next = { ...prev, [cardId]: val }
-      try {
-        localStorage.setItem(SLOTS_STORAGE_KEY, JSON.stringify(next))
-      } catch { }
-      return next
-    })
-    setCatalogCards((prev) =>
-      prev.map((c) =>
-        c.id === cardId ? { ...c, slots: val, stock: val } : c
-      )
-    )
-    showToast(`Stok kartu berhasil diubah menjadi ${val}!`)
-  }
-
-  const toggleCardStatus = (cardId) => {
-    setCatalogCards((prev) =>
-      prev.map((c) => {
-        if (c.id === cardId) {
-          const nextStatus = c.status === 'Ready Stock' ? 'Pre-Order' : 'Ready Stock'
-          showToast(`Status ${c.name} diubah menjadi ${nextStatus}!`)
-          return { ...c, status: nextStatus }
-        }
-        return c
-      })
-    )
-  }
-
+  // updatedFields: { status, stok (sisa stok), price, edition, gambarUrl }
   const updateCard = (id, updatedFields) => {
-    setCatalogCards((prev) =>
-      prev.map((c) => {
-        if (c.id === id) {
-          const next = { ...c, ...updatedFields }
-          if (updatedFields.slots !== undefined) {
-            const numSlots = Math.max(0, Number(updatedFields.slots) || 0)
-            next.slots = numSlots
-            next.stock = numSlots
-          }
-          return next
-        }
-        return c
-      })
-    )
-    if (updatedFields.slots !== undefined) {
-      const numSlots = Math.max(0, Number(updatedFields.slots) || 0)
-      setSlots((prev) => {
-        const nextSlots = { ...prev, [id]: numSlots }
-        try {
-          localStorage.setItem(SLOTS_STORAGE_KEY, JSON.stringify(nextSlots))
-        } catch { }
-        return nextSlots
-      })
-    }
-    showToast('Data photocard berhasil diperbarui.')
+    const payload = {}
+    if (updatedFields.status !== undefined) payload.jenis_stok = updatedFields.status === 'Pre-Order' ? 'PO' : 'READY'
+    if (updatedFields.stok !== undefined) payload.sisa_stok = Math.max(0, Number(updatedFields.stok) || 0)
+    if (updatedFields.price !== undefined) payload.harga = Number(updatedFields.price) || 0
+    if (updatedFields.edition !== undefined) payload.edisi = updatedFields.edition
+    if (updatedFields.gambarUrl !== undefined) payload.gambar_url = updatedFields.gambarUrl || null
+    return jalankan(() => updateKatalogCard(id, payload), 'Data photocard berhasil diperbarui.')
   }
 
-  const reorderCards = (newCards) => {
+  // Urutan langsung berubah di layar, lalu disimpan ke database
+  const reorderCards = async (newCards) => {
+    const sebelum = catalogCards
     setCatalogCards(newCards)
     try {
-      localStorage.setItem(CARDS_STORAGE_KEY, JSON.stringify(newCards))
-    } catch { }
-    showToast('Urutan posisi photocard berhasil disimpan!')
+      await saveKatalogUrutan(newCards.map((c) => c.id))
+      showToast('Urutan posisi photocard berhasil disimpan!')
+      return true
+    } catch (err) {
+      setCatalogCards(sebelum)
+      showToast(err?.message || 'Gagal menyimpan urutan')
+      return false
+    }
   }
 
-  const deleteCard = (id) => {
+  // "Hapus" dari katalog = disembunyikan. Produk & riwayat penjualannya tetap ada di database.
+  const deleteCard = async (id) => {
     const found = catalogCards.find((c) => c.id === id)
-    setCatalogCards((prev) => prev.filter((c) => c.id !== id))
-    remove(id)
-    showToast(`Photocard ${found ? found.name : ''} berhasil dihapus.`)
+    const ok = await jalankan(
+      () => updateKatalogCard(id, { tampil: false }),
+      `Photocard ${found ? found.name : ''} disembunyikan dari katalog.`
+    )
+    if (ok) remove(id)
+    return ok
   }
 
-  const resetToDefault = () => {
-    setGroups(DEFAULT_GROUPS)
-    setCatalogCards(FIGMA_CATALOG_CARDS)
-    const initialSlots = {}
-    FIGMA_CATALOG_CARDS.forEach((c) => {
-      initialSlots[c.id] = c.slots
-    })
-    setSlots(initialSlots)
-    localStorage.removeItem(GROUPS_STORAGE_KEY)
-    localStorage.removeItem(CARDS_STORAGE_KEY)
-    localStorage.removeItem(SLOTS_STORAGE_KEY)
-    showToast('Data katalog berhasil direset ke 7 Member Close Your Eyes (CYE)!')
-  }
+  // Dipakai halaman Kelola Produk: tampilkan / sembunyikan produk di katalog website
+  const setProdukTampil = (productId, tampil) =>
+    jalankan(
+      async () => {
+        await updateKatalogCard(productId, { tampil })
+        await refreshBackendData()
+      },
+      tampil ? 'Produk sekarang tampil di katalog website.' : 'Produk disembunyikan dari katalog website.'
+    )
 
   const count = cart.reduce((acc, item) => acc + (item.qty || 1), 0)
   const subtotal = cart.reduce((acc, item) => acc + (item.price || 0) * (item.qty || 1), 0)
@@ -862,22 +744,19 @@ export function AppProvider({ children }) {
         updateQty,
         remove,
         clear,
-        slots,
-        getCardSlot,
-        reduceSlots,
-        // Admin & Group states
+        getCardStok,
+        // Katalog & grup (database)
         groups,
         catalogCards,
+        katalogStatus,
+        refreshKatalog,
         addGroup,
         deleteGroup,
         addCard,
-        increaseSlot,
-        setCardSlotDirect,
-        toggleCardStatus,
         updateCard,
         reorderCards,
         deleteCard,
-        resetToDefault,
+        setProdukTampil,
         ADMIN_CREDENTIALS,
         orders,
         userOrders,

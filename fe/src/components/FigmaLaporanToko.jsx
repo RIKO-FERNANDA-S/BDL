@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { fetchReportStok, fetchReportBatch, fetchReportPiutang, fetchReportBuyer } from '../services/api'
+import { unduhPdf, unduhExcelTabel, namaFileAman } from '../utils/laporanExport'
 import './FigmaLaporan.css'
 
 // ─────────────────────────────────────────────────────────────
@@ -37,7 +38,9 @@ function Bar({ persen, tone = '' }) {
 }
 
 const STOK_TONE = { HABIS: 'is-bad', MENIPIS: 'is-warn', AMAN: 'is-good', 'BELUM DIATUR': 'is-muted' }
-const UMUR_TONE = { '1. 0-3 hari': 'is-good', '2. 4-7 hari': 'is-warn', '3. Lebih dari 7 hari': 'is-bad' }
+// Label status stok dalam huruf biasa (bukan kapital semua)
+const STOK_LABEL = { HABIS: 'Habis', MENIPIS: 'Menipis', AMAN: 'Aman', 'BELUM DIATUR': 'Belum diatur' }
+const labelStok = (x) => (x.sisa_stok < 0 ? 'Melebihi kuota' : STOK_LABEL[x.status_stok] || x.status_stok)
 const tanpaNomor = (k) => k.replace(/^\d\.\s*/, '')
 
 // ── TAB: STOK ──────────────────────────────────────────────
@@ -51,7 +54,7 @@ function TabStok({ data }) {
         <div className="laporan-kpi">
           <span>Habis</span>
           <strong className="toko-text-bad">{angka(r.HABIS)}</strong>
-          <small>Produk tanpa sisa slot</small>
+          <small>Produk tanpa sisa stok</small>
         </div>
         <div className="laporan-kpi">
           <span>Menipis</span>
@@ -61,7 +64,7 @@ function TabStok({ data }) {
         <div className="laporan-kpi">
           <span>Aman</span>
           <strong>{angka(r.AMAN)}</strong>
-          <small>Masih banyak slot</small>
+          <small>Masih banyak stok</small>
         </div>
         <div className="laporan-kpi">
           <span>Belum diatur</span>
@@ -75,7 +78,7 @@ function TabStok({ data }) {
           <div>
             <h3 className="laporan-card-title">Sisa stok per produk</h3>
             <p className="laporan-card-sub">
-              Sisa = stok awal − semua kartu yang sudah dipesan (yang belum lunas juga dihitung karena slotnya sudah dipegang).
+              Sisa = stok awal − semua kartu yang sudah dipesan (yang belum lunas juga dihitung karena stoknya sudah dipegang).
             </p>
           </div>
           <div className="laporan-seg laporan-noprint" role="group" aria-label="Tampilkan produk">
@@ -91,39 +94,38 @@ function TabStok({ data }) {
           <div className="laporan-empty-small">Semua produk masih aman.</div>
         ) : (
           <div className="laporan-table-wrap">
-            <table className="laporan-table">
+            <table className="laporan-table toko-stok-table">
               <thead>
                 <tr>
                   <th>Produk</th>
-                  <th>Band · Member</th>
                   <th className="is-num">Stok awal</th>
-                  <th className="is-num">Lunas</th>
-                  <th className="is-num">Belum lunas</th>
+                  <th className="is-num toko-hide-hp">Lunas</th>
+                  <th className="is-num toko-hide-hp">Belum lunas</th>
                   <th className="is-num">Sisa</th>
-                  <th>Terpakai</th>
+                  <th className="toko-hide-hp">Terpakai</th>
                   <th>Status</th>
                 </tr>
               </thead>
               <tbody>
                 {rows.map((x) => (
                   <tr key={x.product_id}>
-                    <td className="laporan-td-produk">{x.nama_barang}</td>
-                    <td className="is-nowrap">
-                      {x.nama_band} · {x.nama_member}
+                    <td className="laporan-td-produk">
+                      {x.nama_barang}
+                      <small className="toko-small toko-block">{x.nama_band}</small>
                     </td>
                     <td className="is-num">{angka(x.stok_awal)}</td>
-                    <td className="is-num">{angka(x.terjual_lunas)}</td>
-                    <td className="is-num">{angka(x.dipesan_belum_lunas)}</td>
+                    <td className="is-num toko-hide-hp">{angka(x.terjual_lunas)}</td>
+                    <td className="is-num toko-hide-hp">{angka(x.dipesan_belum_lunas)}</td>
                     <td className={`is-num ${x.sisa_stok < 0 ? 'toko-text-bad' : ''}`}>
                       <strong>{angka(x.sisa_stok)}</strong>
                     </td>
-                    <td style={{ minWidth: 110 }}>
+                    <td className="toko-hide-hp" style={{ minWidth: 110 }}>
                       <Bar persen={x.persen_terpakai} tone={STOK_TONE[x.status_stok]} />
                       <small className="toko-small">{x.persen_terpakai == null ? '-' : `${x.persen_terpakai}%`}</small>
                     </td>
                     <td>
-                      <span className={`toko-badge ${STOK_TONE[x.status_stok]}`}>
-                        {x.sisa_stok < 0 ? 'OVERBOOKING' : x.status_stok}
+                      <span className={`toko-status ${x.sisa_stok < 0 ? 'is-bad' : STOK_TONE[x.status_stok]}`}>
+                        {labelStok(x)}
                       </span>
                     </td>
                   </tr>
@@ -189,7 +191,7 @@ function TabBatch({ data }) {
                 <tr key={x.batch_id}>
                   <td className="is-nowrap">
                     <strong>{x.no_batch}</strong>
-                    {x.is_active && <span className="toko-badge is-good toko-badge-inline">aktif</span>}
+                    {x.is_active && <small className="toko-small toko-block toko-text-good">Aktif di website</small>}
                   </td>
                   <td>{x.nama_region}</td>
                   <td>{x.status_pengiriman}</td>
@@ -225,6 +227,20 @@ function TabPiutang({ data }) {
   const ringkas = Object.fromEntries((data.ringkasan || []).map((r) => [r.kelompok_umur, r]))
   const kelompok = ['1. 0-3 hari', '2. 4-7 hari', '3. Lebih dari 7 hari']
   const total = rows.reduce((a, x) => a + x.total_harga, 0)
+  // Satu baris per pembeli; urutan ikut nota tertua (rows sudah urut dari yang paling lama).
+  const pembeli = []
+  const byBuyer = new Map()
+  for (const x of rows) {
+    const key = x.buyer_id ?? `order-${x.order_id}`
+    let p = byBuyer.get(key)
+    if (!p) {
+      p = { key, nama_buyer: x.nama_buyer, no_hp: x.no_hp, nota: [], total: 0 }
+      byBuyer.set(key, p)
+      pembeli.push(p)
+    }
+    p.nota.push(x)
+    p.total += x.total_harga
+  }
   return (
     <>
       <div className="laporan-kpis toko-kpis-4">
@@ -246,7 +262,7 @@ function TabPiutang({ data }) {
 
       <div className="figma-admin-panel laporan-card">
         <h3 className="laporan-card-title">Daftar tagihan</h3>
-        <p className="laporan-card-sub">Diurutkan dari yang paling lama belum dibayar. Hubungi pembeli lewat nomor HP-nya.</p>
+        <p className="laporan-card-sub">Satu baris per pembeli, diurutkan dari tagihan yang paling lama. Hubungi pembeli lewat nomor HP-nya.</p>
         {rows.length === 0 ? (
           <div className="laporan-empty-small">Tidak ada pesanan yang belum lunas.</div>
         ) : (
@@ -254,38 +270,34 @@ function TabPiutang({ data }) {
             <table className="laporan-table">
               <thead>
                 <tr>
-                  <th>Kode</th>
                   <th>Pembeli</th>
                   <th>No. HP</th>
-                  <th>Batch</th>
-                  <th className="is-num">Total</th>
-                  <th>Tanggal pesan</th>
-                  <th>Umur</th>
-                  <th className="is-num">Nota belum lunas pembeli ini</th>
+                  <th>Nota belum dibayar</th>
+                  <th className="is-num">Total tagihan</th>
                 </tr>
               </thead>
               <tbody>
-                {rows.map((x) => (
-                  <tr key={x.order_id}>
-                    <td className="is-nowrap">
-                      {x.kode_pesanan}
-                      {x.is_dummy && <span className="laporan-dummy-tag">uji</span>}
+                {pembeli.map((p) => (
+                  <tr key={p.key}>
+                    <td>{p.nama_buyer}</td>
+                    <td className="is-nowrap">{p.no_hp || '-'}</td>
+                    <td>
+                      <ul className="toko-nota-list">
+                        {p.nota.map((x) => (
+                          <li key={x.order_id}>
+                            <span className="is-nowrap">
+                              {x.kode_pesanan}
+                            </span>
+                            <span className="toko-small">
+                              {x.no_batch} · {tgl(x.tanggal_pesanan)} · {rupiah(x.total_harga)}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
                     </td>
-                    <td>{x.nama_buyer}</td>
-                    <td className="is-nowrap">{x.no_hp || '-'}</td>
-                    <td className="is-nowrap">{x.no_batch}</td>
-                    <td className="is-num is-nowrap">{rupiah(x.total_harga)}</td>
-                    <td className="is-nowrap">{tgl(x.tanggal_pesanan)}</td>
-                    <td className="is-nowrap">
-                      <span className={`toko-badge ${UMUR_TONE[x.kelompok_umur] || 'is-muted'}`}>
-                        {x.umur_hari == null ? 'tanpa tanggal' : `${x.umur_hari} hari`}
-                      </span>
-                    </td>
-                    <td className={`is-num ${x.nota_belum_lunas_buyer > 1 ? 'toko-text-bad' : ''}`}>
-                      {x.nota_belum_lunas_buyer}
-                      {x.nota_belum_lunas_buyer > 1 && (
-                        <small className="toko-small"> ({rupiah(x.total_piutang_buyer)})</small>
-                      )}
+                    <td className="is-num is-nowrap">
+                      <strong>{rupiah(p.total)}</strong>
+                      <small className="toko-small toko-block">{p.nota.length} nota</small>
                     </td>
                   </tr>
                 ))}
@@ -299,12 +311,17 @@ function TabPiutang({ data }) {
 }
 
 // ── TAB: BUYER TERATAS ─────────────────────────────────────
-function TabBuyer() {
+function TabBuyer({ onData }) {
   const tahun = new Date().getFullYear()
   const [range, setRange] = useState({ dari: `${tahun}-01-01`, sampai: isoHariIni() })
   const [data, setData] = useState(null)
   const [error, setError] = useState(null)
   const [loading, setLoading] = useState(false)
+
+  // Data yang sedang tampil diteruskan ke halaman supaya bisa diunduh PDF/Excel
+  useEffect(() => {
+    onData?.(data && !loading ? { ...data, range } : null)
+  }, [data, loading, range, onData])
 
   useEffect(() => {
     if (!range.dari || !range.sampai || range.dari > range.sampai) return
@@ -411,6 +428,106 @@ function TabBuyer() {
   )
 }
 
+// ── EXCEL: satu sheet per tab, kolom sama dengan tabel di layar ──
+const sumBy = (rows, key) => rows.reduce((a, x) => a + (Number(x[key]) || 0), 0)
+const dicetak = () => `Dibuat: ${new Date().toLocaleString('id-ID')}`
+
+function buatExcel(tab, d) {
+  if (!d) return null
+  const rows = d.rows || []
+  if (tab === 'stok') {
+    return {
+      keterangan: ['Sisa = stok awal − semua kartu yang sudah dipesan (lunas + belum lunas).', dicetak()],
+      kolom: [
+        { header: 'Produk', key: 'nama_barang', width: 34 },
+        { header: 'Band', key: 'nama_band', width: 16 },
+        { header: 'Member', key: 'nama_member', width: 16 },
+        { header: 'Stok awal', key: 'stok_awal', tipe: 'angka' },
+        { header: 'Lunas', key: 'terjual_lunas', tipe: 'angka' },
+        { header: 'Belum lunas', key: 'dipesan_belum_lunas', tipe: 'angka', width: 13 },
+        { header: 'Sisa', key: 'sisa_stok', tipe: 'angka' },
+        { header: 'Terpakai', key: 'persen_terpakai', tipe: 'persen' },
+        { header: 'Status', key: 'status', width: 16, nilai: labelStok },
+      ],
+      rows,
+    }
+  }
+  if (tab === 'batch') {
+    return {
+      keterangan: [dicetak()],
+      kolom: [
+        { header: 'Batch', key: 'no_batch', width: 14 },
+        { header: 'Region', key: 'nama_region', width: 16 },
+        { header: 'Status kirim', key: 'status_pengiriman', width: 18 },
+        { header: 'Tutup PO', key: 'tutup_po', width: 13, nilai: (x) => tgl(x.tutup_po) },
+        { header: 'Pesanan', key: 'jumlah_pesanan', tipe: 'angka' },
+        { header: 'Kartu', key: 'jumlah_kartu', tipe: 'angka' },
+        { header: 'Omzet', key: 'omzet', tipe: 'rupiah', width: 15 },
+        { header: 'Sudah dibayar', key: 'sudah_dibayar', tipe: 'rupiah', width: 15 },
+        { header: 'Piutang', key: 'piutang', tipe: 'rupiah', width: 15 },
+        { header: 'Lunas', key: 'persen_lunas', tipe: 'persen' },
+      ],
+      rows,
+      total: {
+        no_batch: 'TOTAL',
+        jumlah_pesanan: sumBy(rows, 'jumlah_pesanan'),
+        jumlah_kartu: sumBy(rows, 'jumlah_kartu'),
+        omzet: sumBy(rows, 'omzet'),
+        sudah_dibayar: sumBy(rows, 'sudah_dibayar'),
+        piutang: sumBy(rows, 'piutang'),
+      },
+    }
+  }
+  if (tab === 'piutang') {
+    // Satu baris per nota, dikelompokkan per pembeli (sama urutannya dengan layar)
+    const urutan = []
+    const grup = new Map()
+    for (const x of rows) {
+      const key = x.buyer_id ?? `order-${x.order_id}`
+      if (!grup.has(key)) {
+        grup.set(key, [])
+        urutan.push(key)
+      }
+      grup.get(key).push(x)
+    }
+    return {
+      keterangan: ['Daftar nota yang belum dibayar, dikelompokkan per pembeli.', dicetak()],
+      kolom: [
+        { header: 'Pembeli', key: 'nama_buyer', width: 22 },
+        { header: 'No. HP', key: 'no_hp', width: 16 },
+        { header: 'Kode nota', key: 'kode_pesanan', width: 16 },
+        { header: 'Batch', key: 'no_batch', width: 12 },
+        { header: 'Tanggal pesan', key: 'tanggal_pesanan', width: 14, nilai: (x) => tgl(x.tanggal_pesanan) },
+        { header: 'Total', key: 'total_harga', tipe: 'rupiah', width: 14 },
+      ],
+      rows: urutan.flatMap((k) => grup.get(k)),
+      total: { nama_buyer: `TOTAL (${grup.size} pembeli, ${rows.length} nota)`, total_harga: sumBy(rows, 'total_harga') },
+    }
+  }
+  if (tab === 'buyer') {
+    return {
+      keterangan: [
+        `Periode ${tgl(d.range.dari)} – ${tgl(d.range.sampai)}` +
+          (d.rata_rata_buyer != null ? ` · rata-rata belanja per pembeli ${rupiah(d.rata_rata_buyer)}` : ''),
+        dicetak(),
+      ],
+      kolom: [
+        { header: '#', key: 'peringkat', tipe: 'angka', width: 6 },
+        { header: 'Pembeli', key: 'nama_buyer', width: 22 },
+        { header: 'No. HP', key: 'no_hp', width: 16 },
+        { header: 'Pesanan', key: 'jumlah_pesanan', tipe: 'angka' },
+        { header: 'Kartu', key: 'jumlah_kartu', tipe: 'angka' },
+        { header: 'Total belanja', key: 'total_belanja', tipe: 'rupiah', width: 15 },
+        { header: 'Belum dibayar', key: 'belum_dibayar', tipe: 'rupiah', width: 15 },
+        { header: 'Terakhir beli', key: 'terakhir_beli', width: 14, nilai: (x) => tgl(x.terakhir_beli) },
+        { header: 'Idol favorit', key: 'idol_favorit', width: 18 },
+      ],
+      rows,
+    }
+  }
+  return null
+}
+
 // ── HALAMAN ────────────────────────────────────────────────
 const LOADER = { stok: fetchReportStok, batch: fetchReportBatch, piutang: fetchReportPiutang }
 
@@ -439,10 +556,29 @@ export default function FigmaLaporanToko() {
   }, [tab, load])
 
   const judul = TABS.find((t) => t.id === tab)?.label
+  const [buyerData, setBuyerData] = useState(null)
+  const [exporting, setExporting] = useState(false)
+  const namaFile = `laporan-toko_${namaFileAman(judul)}_${isoHariIni()}`
+  const dataTab = tab === 'buyer' ? buyerData : data[tab]
+
+  const handleExcel = async () => {
+    const spec = buatExcel(tab, dataTab)
+    if (!spec) return
+    setExporting(true)
+    setError(null)
+    try {
+      await unduhExcelTabel({ namaFile, judul: `Laporan Toko — ${judul}`, ...spec })
+    } catch (err) {
+      setError('Gagal membuat file Excel: ' + (err.message || err))
+    } finally {
+      setExporting(false)
+    }
+  }
 
   return (
     <section className="laporan">
-      <div className="figma-admin-panel laporan-filter laporan-noprint">
+      {/* Satu baris: pilihan laporan di kiri, tombol di kanan */}
+      <div className="figma-admin-panel toko-toolbar laporan-noprint">
         <div className="laporan-period-tabs toko-tabs" role="tablist" aria-label="Jenis laporan toko">
           {TABS.map((t) => (
             <button
@@ -457,22 +593,30 @@ export default function FigmaLaporanToko() {
             </button>
           ))}
         </div>
-        <div className="laporan-actions">
-          <div className="laporan-summary">
-            <span className="laporan-summary-eyebrow">{loading ? 'Memuat laporan…' : 'Laporan'}</span>
-            <strong className="laporan-summary-title">{judul}</strong>
-            <span className="laporan-summary-sub">Data langsung dari database Supabase</span>
-          </div>
-          <div className="laporan-actions-btns">
-            {LOADER[tab] && (
-              <button type="button" className="figma-admin-btn-secondary" onClick={() => load(tab)} disabled={loading}>
-                Muat ulang
-              </button>
-            )}
-            <button type="button" className="figma-admin-btn-secondary" onClick={() => window.print()}>
-              Cetak
+        <div className="toko-toolbar-btns">
+          {loading && <span className="toko-small">Memuat…</span>}
+          {LOADER[tab] && (
+            <button type="button" className="figma-admin-btn-secondary" onClick={() => load(tab)} disabled={loading}>
+              Muat ulang
             </button>
-          </div>
+          )}
+          <button
+            type="button"
+            className="figma-admin-btn-secondary"
+            onClick={() => unduhPdf(namaFile)}
+            disabled={!dataTab || loading}
+            title="Buka dialog cetak, lalu pilih Simpan sebagai PDF"
+          >
+            PDF
+          </button>
+          <button
+            type="button"
+            className="figma-admin-btn-primary"
+            onClick={handleExcel}
+            disabled={!dataTab || loading || exporting}
+          >
+            {exporting ? 'Membuat file…' : 'Excel'}
+          </button>
         </div>
       </div>
 
@@ -491,7 +635,7 @@ export default function FigmaLaporanToko() {
         {tab === 'stok' && data.stok && <TabStok data={data.stok} />}
         {tab === 'batch' && data.batch && <TabBatch data={data.batch} />}
         {tab === 'piutang' && data.piutang && <TabPiutang data={data.piutang} />}
-        {tab === 'buyer' && <TabBuyer />}
+        {tab === 'buyer' && <TabBuyer onData={setBuyerData} />}
       </div>
     </section>
   )

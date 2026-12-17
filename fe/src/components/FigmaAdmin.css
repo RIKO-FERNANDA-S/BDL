@@ -1063,7 +1063,7 @@
   white-space: nowrap;
 }
 
-.slot-count-pill {
+.stok-count-pill {
   display: inline-flex;
   align-items: center;
   font-size: 12.5px;
@@ -1077,7 +1077,7 @@
   white-space: nowrap;
 }
 
-.slot-count-pill.is-empty {
+.stok-count-pill.is-empty {
   background-color: #261424;
   border-color: #7f3949;
   color: #fecaca;
@@ -1554,13 +1554,13 @@
   line-height: 1.45;
 }
 
-.edit-slot-stepper {
+.edit-stok-stepper {
   display: flex;
   align-items: center;
   gap: 8px;
 }
 
-.slot-stepper-btn {
+.stok-stepper-btn {
   width: 44px;
   height: 44px;
   border-radius: 8px;
@@ -1576,13 +1576,13 @@
   transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
 
-.slot-stepper-btn:hover {
+.stok-stepper-btn:hover {
   background-color: #7dc8ff;
   color: #0b0714;
   border-color: #7dc8ff;
 }
 
-.slot-stepper-input {
+.stok-stepper-input {
   flex: 1;
   height: 44px;
   border-radius: 8px;
@@ -1596,11 +1596,11 @@
   text-align: center;
 }
 
-.slot-stepper-input:focus {
+.stok-stepper-input:focus {
   border-color: #7dc8ff;
 }
 
-.edit-slot-shortcuts {
+.edit-stok-shortcuts {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -1614,7 +1614,7 @@
   font-weight: 600;
 }
 
-.slot-pill-btn {
+.stok-pill-btn {
   background-color: #110b17;
   border: 1px solid #3e2d4d;
   color: #f4eef8;
@@ -1628,7 +1628,7 @@
   transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
 
-.slot-pill-btn:hover {
+.stok-pill-btn:hover {
   background-color: #7dc8ff;
   border-color: #7dc8ff;
   color: #0b0714;
@@ -1898,7 +1898,7 @@
   .admin-table-head,
   .admin-cell-status,
   .admin-cell-price,
-  .admin-cell-slot {
+  .admin-cell-stok {
     display: none;
   }
 
@@ -1947,13 +1947,13 @@
     font-variant-numeric: tabular-nums;
   }
 
-  .mobile-meta-slot {
+  .mobile-meta-stok {
     font-weight: 700;
     color: #c7dde9;
     font-variant-numeric: tabular-nums;
   }
 
-  .mobile-meta-slot.is-empty {
+  .mobile-meta-stok.is-empty {
     color: #fecaca;
   }
 
@@ -2563,7 +2563,7 @@
 [data-theme='light'] .form-group input,
 [data-theme='light'] .form-group select,
 [data-theme='light'] .edit-text-input,
-[data-theme='light'] .slot-stepper-input,
+[data-theme='light'] .stok-stepper-input,
 [data-theme='light'] .admin-db-input,
 [data-theme='light'] .admin-db-select {
   background-color: #f8f9fc;
@@ -2579,7 +2579,7 @@
 [data-theme='light'] .form-group input:focus,
 [data-theme='light'] .form-group select:focus,
 [data-theme='light'] .edit-text-input:focus,
-[data-theme='light'] .slot-stepper-input:focus,
+[data-theme='light'] .stok-stepper-input:focus,
 [data-theme='light'] .admin-db-input:focus,
 [data-theme='light'] .admin-db-select:focus {
   border-color: #2b1e79;
@@ -2706,16 +2706,16 @@
 }
 
 [data-theme='light'] .admin-step-btn,
-[data-theme='light'] .slot-stepper-btn,
-[data-theme='light'] .slot-pill-btn {
+[data-theme='light'] .stok-stepper-btn,
+[data-theme='light'] .stok-pill-btn {
   background-color: #f8f9fc;
   border-color: #cbd5e1;
   color: #120e24;
 }
 
 [data-theme='light'] .admin-step-btn:hover:not(:disabled),
-[data-theme='light'] .slot-stepper-btn:hover,
-[data-theme='light'] .slot-pill-btn:hover {
+[data-theme='light'] .stok-stepper-btn:hover,
+[data-theme='light'] .stok-pill-btn:hover {
   background-color: #2b1e79;
   border-color: #2b1e79;
   color: #ffffff;
@@ -2726,14 +2726,14 @@
   border-color: #cbd5e1;
 }
 
-[data-theme='light'] .slot-count-pill {
+[data-theme='light'] .stok-count-pill {
   background-color: #f8f9fc;
   border-color: #cbd5e1;
   color: #120e24;
 }
 
-[data-theme='light'] .slot-count-pill.is-empty,
-[data-theme='light'] .mobile-meta-slot.is-empty {
+[data-theme='light'] .stok-count-pill.is-empty,
+[data-theme='light'] .mobile-meta-stok.is-empty {
   background-color: #fef2f2;
   border-color: #fecaca;
   color: #b91c1c;
@@ -3199,4 +3199,740 @@
   color: #92400e;
   background: #fffbeb;
   border-color: #fcd34d;
+}
+
+/* ==========================================================================
+   TAMPILAN ADMIN SEDERHANA
+   - Tanpa kapsul/badge dekoratif: angka & label tampil sebagai teks biasa
+   - Form tambah selalu berlabel, daftar data punya judul kolom
+   - Tombol Simpan hanya menyala bila ada perubahan
+   ========================================================================== */
+
+/* ── Header ── */
+.figma-admin-logo .logo-panel-tag {
+  background: none;
+  border: none;
+  border-left: 1px solid rgba(199, 221, 233, 0.35);
+  border-radius: 0;
+  padding: 2px 0 2px 12px;
+  margin-left: 12px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #c7dde9;
+}
+
+/* ── Sidebar ── */
+.admin-sidebar-group-label {
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #8f86a3;
+}
+
+.admin-sidebar-count {
+  background: none;
+  border: none;
+  padding: 0;
+  font-weight: 600;
+  color: #8f86a3;
+}
+
+.admin-sidebar-item.is-active .admin-sidebar-count {
+  background: none;
+  border: none;
+  color: #0b0714;
+}
+
+.admin-sidebar-status-box {
+  padding-top: 14px;
+}
+
+.admin-sidebar-status-label {
+  font-size: 12.5px;
+  color: #8f86a3;
+}
+
+/* ── Judul halaman ── */
+.admin-workspace-head {
+  background: none;
+  border: none;
+  border-radius: 0;
+  padding: 0 0 4px;
+  align-items: center;
+}
+
+.admin-workspace-head .figma-admin-title {
+  font-size: clamp(22px, 2.2vw, 26px);
+  margin-bottom: 6px;
+}
+
+.admin-workspace-head .figma-admin-subtitle {
+  margin: 0;
+  max-width: 640px;
+  color: #b9b2c9;
+}
+
+/* ── Ringkasan ── */
+.admin-kpi-label {
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 13px;
+  color: #b9b2c9;
+}
+
+.admin-kpi-val.is-text {
+  font-size: 22px;
+}
+
+.admin-kpi-note {
+  color: #8f86a3;
+}
+
+.admin-overview-wrap .panel-title {
+  margin: 0 0 12px;
+}
+
+.admin-shortcuts {
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid #2d2036;
+}
+
+.admin-shortcut {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+  padding: 14px 4px;
+  background: none;
+  border: none;
+  border-bottom: 1px solid #2d2036;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.admin-shortcut:hover .admin-shortcut-text strong,
+.admin-shortcut:focus-visible .admin-shortcut-text strong {
+  color: #7dc8ff;
+}
+
+.admin-shortcut-text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.admin-shortcut-text strong {
+  font-size: 14.5px;
+  color: #f4eef8;
+}
+
+.admin-shortcut-text span {
+  font-size: 13px;
+  color: #8f86a3;
+}
+
+.admin-shortcut-arrow {
+  font-size: 22px;
+  line-height: 1;
+  color: #8f86a3;
+}
+
+/* ── Daftar photocard & tambah grup: tag jadi teks biasa ── */
+.admin-card-title .group-badge {
+  background: none;
+  border: none;
+  padding: 0;
+  font-weight: 600;
+  color: #8f86a3;
+}
+
+.stok-count-pill {
+  background: none;
+  border: none;
+  padding: 0;
+  font-weight: 600;
+}
+
+.stok-count-pill.is-empty {
+  background: none;
+  color: #fca5a5;
+}
+
+.chip-badge-default {
+  background: none !important;
+  border: none !important;
+  padding: 0 !important;
+  font-weight: 500 !important;
+  color: #8f86a3 !important;
+}
+
+/* ── Halaman data (Produk, Batch, Buyer, Pesanan) ── */
+.admin-data-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.admin-note {
+  margin: 0;
+  padding: 12px 14px;
+  border-left: 3px solid #7dc8ff;
+  background: #110b17;
+  border-radius: 0 8px 8px 0;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: #c7dde9;
+}
+
+.admin-note strong {
+  color: #f4eef8;
+}
+
+.admin-create {
+  padding: 16px;
+  border: 1px solid #2d2036;
+  border-radius: 10px;
+  background: #110b17;
+}
+
+.admin-create-title {
+  margin: 0 0 12px;
+  font-family: 'Figtree', sans-serif;
+  font-size: 15px;
+  font-weight: 700;
+  color: #f4eef8;
+}
+
+.admin-create-collapsible > summary {
+  margin: 0;
+  cursor: pointer;
+  list-style: none;
+}
+
+.admin-create-collapsible > summary::-webkit-details-marker {
+  display: none;
+}
+
+.admin-create-collapsible > summary::before {
+  content: '+';
+  display: inline-block;
+  width: 18px;
+  color: #7dc8ff;
+}
+
+.admin-create-collapsible[open] > summary::before {
+  content: '–';
+}
+
+.admin-create-collapsible[open] > summary {
+  margin-bottom: 8px;
+}
+
+.admin-create-hint {
+  margin: 0 0 12px;
+  font-size: 13px;
+  color: #8f86a3;
+}
+
+.admin-create-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 12px;
+  align-items: end;
+}
+
+.admin-create-form .is-wide {
+  grid-column: span 2;
+}
+
+.admin-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.admin-field-label {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #b9b2c9;
+}
+
+.admin-field .admin-db-input,
+.admin-field .admin-db-select {
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+}
+
+.admin-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  font-size: 13px;
+  color: #c7dde9;
+  cursor: pointer;
+}
+
+.admin-check input {
+  width: 16px;
+  height: 16px;
+  accent-color: #7dc8ff;
+}
+
+.admin-search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.admin-search .admin-db-input {
+  flex: 1;
+  min-height: 40px;
+}
+
+.admin-search .figma-admin-btn-secondary {
+  min-height: 40px;
+}
+
+.admin-link-btn {
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  color: #7dc8ff;
+  cursor: pointer;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.admin-link-btn:hover {
+  text-decoration: underline;
+}
+
+.admin-link-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+  text-decoration: none;
+}
+
+/* Daftar data: judul kolom + baris dengan grid yang sama */
+.admin-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.admin-list-head,
+.admin-row {
+  display: grid;
+  gap: 12px;
+  align-items: center;
+  padding: 10px 12px;
+}
+
+.admin-list-head {
+  padding-top: 0;
+  border-bottom: 1px solid #3e2d4d;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #8f86a3;
+}
+
+.admin-row {
+  border-bottom: 1px solid #23192d;
+}
+
+.admin-row:hover {
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.admin-row.is-highlight {
+  background: rgba(125, 200, 255, 0.06);
+  box-shadow: inset 3px 0 0 #7dc8ff;
+}
+
+/* Label sel hanya muncul di layar kecil (judul kolom sudah ada di atas) */
+.admin-row .admin-field-label {
+  display: none;
+}
+
+.admin-row-id {
+  font-size: 13px;
+  color: #8f86a3;
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-row-title {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+}
+
+.admin-row-title strong {
+  font-size: 14px;
+  color: #f4eef8;
+  overflow-wrap: anywhere;
+}
+
+.admin-row-sub {
+  font-size: 12.5px;
+  color: #8f86a3;
+}
+
+.admin-row-status {
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.admin-row-status.is-good {
+  color: #4ade80;
+}
+
+.admin-cols-produk {
+  grid-template-columns: 36px minmax(200px, 2.2fr) 110px 84px minmax(170px, 1.4fr) 150px;
+}
+
+.admin-cols-batch {
+  grid-template-columns: minmax(140px, 1fr) minmax(140px, 1fr) minmax(130px, 1fr) minmax(200px, 1.2fr) 150px;
+}
+
+.admin-cols-buyer {
+  grid-template-columns: 36px minmax(160px, 1.4fr) minmax(130px, 1fr) minmax(180px, 1.6fr) 150px;
+}
+
+.admin-cols-order {
+  grid-template-columns: 40px minmax(150px, 1.4fr) minmax(110px, 1fr) 130px minmax(110px, 1fr) 150px;
+}
+
+.admin-row-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.admin-btn-save,
+.admin-btn-delete {
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: 8px;
+  font-family: 'Figtree', sans-serif;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.admin-btn-save {
+  border: 1px solid #3e2d4d;
+  background: transparent;
+  color: #8f86a3;
+}
+
+.admin-btn-save.is-dirty {
+  border-color: #7dc8ff;
+  background: #7dc8ff;
+  color: #0b0714;
+}
+
+.admin-btn-save:disabled {
+  cursor: default;
+}
+
+.admin-btn-save.is-dirty:disabled {
+  opacity: 0.7;
+}
+
+.admin-btn-delete {
+  border: 1px solid transparent;
+  background: transparent;
+  color: #fca5a5;
+}
+
+.admin-btn-delete:hover:not(:disabled) {
+  border-color: #7f3949;
+  background: #261424;
+}
+
+.admin-btn-delete:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* Layar sempit: setiap baris jadi kartu kecil, label tiap sel ditampilkan */
+@media (max-width: 1100px) {
+  .admin-list-head {
+    display: none;
+  }
+
+  .admin-row {
+    grid-template-columns: 1fr 1fr;
+    padding: 14px 4px;
+  }
+
+  .admin-row .admin-field-label {
+    display: block;
+  }
+
+  .admin-row .admin-row-id {
+    grid-column: 1 / -1;
+  }
+
+  .admin-row .admin-row-id::before {
+    content: 'No. ';
+  }
+
+  .admin-row-actions {
+    grid-column: 1 / -1;
+    justify-content: flex-start;
+  }
+
+  .admin-cols-produk > .admin-field:nth-of-type(1),
+  .admin-cols-produk > .admin-field:nth-of-type(4),
+  .admin-cols-buyer > .admin-field:nth-of-type(1),
+  .admin-cols-buyer > .admin-field:nth-of-type(3) {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 560px) {
+  .admin-create-form {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .admin-create-form .is-wide,
+  .admin-create-form .admin-check,
+  .admin-create-form > button {
+    grid-column: 1 / -1;
+  }
+
+  .admin-search {
+    flex-wrap: wrap;
+  }
+
+  .admin-search .admin-db-input {
+    flex-basis: 100%;
+  }
+
+  .admin-row {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Header admin di HP: tombol sebaris, tidak bertumpuk */
+@media (max-width: 768px) {
+  .figma-admin-header-inner {
+    flex-direction: row !important;
+    align-items: center !important;
+    flex-wrap: wrap;
+    gap: 10px !important;
+  }
+
+  .figma-admin-nav-actions {
+    width: auto !important;
+    flex-direction: row !important;
+    flex-wrap: nowrap;
+    gap: 6px !important;
+    margin-left: auto;
+  }
+
+  .figma-admin-nav-actions > * {
+    width: auto !important;
+    min-height: 36px !important;
+    padding: 0 10px !important;
+    font-size: 12.5px !important;
+  }
+
+  .admin-workspace-head {
+    padding: 0;
+  }
+}
+
+/* ── Mode terang ── */
+[data-theme='light'] .figma-admin-logo .logo-panel-tag {
+  background: none;
+  border-left-color: #cbd5e1;
+  color: #5a5570;
+}
+
+[data-theme='light'] .admin-sidebar-group-label,
+[data-theme='light'] .admin-sidebar-count,
+[data-theme='light'] .admin-sidebar-status-label,
+[data-theme='light'] .admin-kpi-note,
+[data-theme='light'] .admin-shortcut-text span,
+[data-theme='light'] .admin-shortcut-arrow,
+[data-theme='light'] .admin-card-title .group-badge,
+[data-theme='light'] .chip-badge-default,
+[data-theme='light'] .admin-list-head,
+[data-theme='light'] .admin-row-id,
+[data-theme='light'] .admin-row-sub,
+[data-theme='light'] .admin-create-hint {
+  color: #6b6580 !important;
+  background: none;
+}
+
+[data-theme='light'] .admin-sidebar-item.is-active .admin-sidebar-count {
+  color: inherit !important;
+}
+
+[data-theme='light'] .admin-workspace-head {
+  background: none;
+  border: none;
+}
+
+[data-theme='light'] .admin-workspace-head .figma-admin-subtitle,
+[data-theme='light'] .admin-kpi-label,
+[data-theme='light'] .admin-field-label {
+  color: #4b4662;
+}
+
+[data-theme='light'] .admin-shortcuts,
+[data-theme='light'] .admin-shortcut {
+  border-color: #e3e7f2;
+}
+
+[data-theme='light'] .admin-shortcut-text strong,
+[data-theme='light'] .admin-create-title,
+[data-theme='light'] .admin-row-title strong,
+[data-theme='light'] .admin-note strong {
+  color: #120e24;
+}
+
+[data-theme='light'] .admin-shortcut:hover .admin-shortcut-text strong,
+[data-theme='light'] .admin-link-btn,
+[data-theme='light'] .admin-create-collapsible > summary::before {
+  color: #2b1e79;
+}
+
+[data-theme='light'] .admin-note {
+  background: #f4f6fc;
+  border-left-color: #2b1e79;
+  color: #3f3a56;
+}
+
+[data-theme='light'] .admin-create {
+  background: #f8f9fc;
+  border-color: #e3e7f2;
+}
+
+[data-theme='light'] .admin-check {
+  color: #3f3a56;
+}
+
+[data-theme='light'] .admin-list-head {
+  border-bottom-color: #d7deee;
+}
+
+[data-theme='light'] .admin-row {
+  border-bottom-color: #eef1f7;
+}
+
+[data-theme='light'] .admin-row:hover {
+  background: #fafbfe;
+}
+
+[data-theme='light'] .admin-row.is-highlight {
+  background: #f1f4fd;
+  box-shadow: inset 3px 0 0 #2b1e79;
+}
+
+[data-theme='light'] .admin-row-status.is-good {
+  color: #15803d;
+}
+
+[data-theme='light'] .admin-btn-save {
+  border-color: #d7deee;
+  color: #6b6580;
+}
+
+[data-theme='light'] .admin-btn-save.is-dirty {
+  border-color: #2b1e79;
+  background: #2b1e79;
+  color: #ffffff;
+}
+
+[data-theme='light'] .admin-btn-delete {
+  color: #b91c1c;
+}
+
+[data-theme='light'] .admin-btn-delete:hover:not(:disabled) {
+  border-color: #fecaca;
+  background: #fef2f2;
+}
+
+[data-theme='light'] .stok-count-pill.is-empty {
+  color: #b91c1c;
+}
+
+/* Pilihan band · member di dalam label: jangan ikut flex-basis lama (membuatnya tinggi) */
+.admin-field .admin-idol-select {
+  flex: none;
+  min-width: 0;
+  max-width: none;
+}
+
+/* Judul kolom tabel katalog: huruf biasa, sama dengan daftar data lain */
+.admin-table-head .th-cell {
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #8f86a3;
+}
+
+[data-theme='light'] .admin-table-head .th-cell {
+  color: #6b6580;
+}
+
+/* HP: judul halaman sudah tampil di bawah, bilah atas cukup tombol Menu */
+@media (max-width: 960px) {
+  .admin-mobile-current {
+    display: none;
+  }
+
+  .admin-mobile-bar {
+    justify-content: flex-start;
+    padding: 0;
+    background: none;
+    border: none;
+  }
+}
+
+[data-theme='light'] .admin-sidebar-item.is-active .admin-sidebar-count {
+  background: none !important;
+  border: none !important;
+  color: #ffffff !important;
+}
+
+/* Kelola Produk: centang "Tampil di katalog website" di bawah nama produk */
+.admin-produk-nama {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.admin-tampil-check {
+  min-height: 0;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+/* Jumlah data di bawah kolom pencarian (Produk, Buyer, Pesanan) */
+.admin-list-count {
+  margin: 4px 0 8px;
+  font-size: 13px;
+  color: #9fb3c8;
+}
+[data-theme='light'] .admin-list-count {
+  color: #5b5675;
 }

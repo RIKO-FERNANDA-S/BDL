@@ -163,18 +163,22 @@
 
 .laporan-period-tabs {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 4px;
   padding: 4px;
   border-radius: 10px;
   background: var(--lp-surface-2);
   border: 1px solid var(--lp-border);
-  max-width: 620px;
+  max-width: 760px;
 }
 
 @media (max-width: 520px) {
   .laporan-period-tabs {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  /* 5 tab: tab terakhir mengisi satu baris penuh */
+  .laporan-period-tabs button:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
   }
 }
 
@@ -1010,6 +1014,21 @@
   color: var(--lp-muted);
 }
 
+.toko-nota-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.toko-nota-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 10px;
+}
+
 .toko-block {
   display: block;
 }
@@ -1084,5 +1103,237 @@
   .toko-kpis-3,
   .toko-kpis-4 {
     grid-template-columns: repeat(4, 1fr);
+  }
+}
+
+/* ─────────────────────────────────────────────────────────────
+   Pre-Order vs Ready Stock & laporan per batch
+   Warna sama dengan badge status kartu di panel admin
+   ───────────────────────────────────────────────────────────── */
+.laporan {
+  --lp-po: #7dc8ff;
+  --lp-po-bg: rgba(125, 200, 255, 0.12);
+  --lp-ready: #4ade80;
+  --lp-ready-bg: rgba(74, 222, 128, 0.12);
+}
+
+[data-theme='light'] .laporan {
+  --lp-po: #2b1e79;
+  --lp-po-bg: #e6e3f7;
+  --lp-ready: #166534;
+  --lp-ready-bg: #dcfce7;
+}
+
+.laporan-jenis {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+@media (max-width: 640px) {
+  .laporan-jenis {
+    grid-template-columns: 1fr;
+  }
+}
+
+.laporan-jenis-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--lp-border);
+  background: var(--lp-surface-2);
+  min-width: 0;
+}
+
+.laporan-jenis-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--lp-muted);
+}
+
+.laporan-jenis-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--lp-po);
+}
+
+.laporan-jenis-item.is-ready .laporan-jenis-dot {
+  background: var(--lp-ready);
+}
+
+.laporan-jenis-item strong {
+  font-family: 'Unbounded', sans-serif;
+  font-size: 20px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.laporan-jenis-item.is-po strong {
+  color: var(--lp-po);
+}
+
+.laporan-jenis-item.is-ready strong {
+  color: var(--lp-ready);
+}
+
+.laporan-jenis-item small {
+  font-size: 12px;
+  color: var(--lp-muted);
+  line-height: 1.35;
+  white-space: normal;
+}
+
+.laporan-jenis-bar {
+  display: flex;
+  height: 10px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--lp-grid);
+  gap: 2px;
+}
+
+.laporan-jenis-bar .is-po {
+  background: var(--lp-po);
+}
+
+.laporan-jenis-bar .is-ready {
+  background: var(--lp-ready);
+}
+
+.laporan-jenis-pills {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.laporan-jenis-pill {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+  background: var(--lp-po-bg);
+  color: var(--lp-po);
+}
+
+.laporan-jenis-pill.is-ready {
+  background: var(--lp-ready-bg);
+  color: var(--lp-ready);
+}
+
+.laporan-batch-aktif {
+  margin-left: 6px;
+  vertical-align: 1px;
+}
+
+.laporan-batch-select {
+  min-width: 0;
+  max-width: 100%;
+  flex: 1 1 260px;
+}
+
+@media print {
+  .laporan-jenis {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .laporan-jenis-item {
+    padding: 8px 10px;
+  }
+  .laporan-jenis-item strong {
+    font-size: 14px;
+  }
+}
+
+/* ── Gaya label disederhanakan: tanpa huruf kapital kecil berjarak ── */
+.laporan-filter-label,
+.laporan-summary-eyebrow,
+.laporan-kpi span,
+.laporan-table thead th,
+.laporan-jenis-label {
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.laporan-kpi span,
+.laporan-table thead th {
+  font-size: 12.5px;
+}
+
+/* ── Laporan Toko: tampilan lebih sederhana ───────────────────────────── */
+/* Pilihan laporan + tombol dalam satu baris */
+.toko-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+  flex-wrap: wrap;
+  padding: 14px 16px;
+}
+.toko-toolbar .toko-tabs {
+  flex: 1 1 520px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  max-width: 620px;
+}
+.toko-toolbar-btns {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+@media (max-width: 760px) {
+  .toko-toolbar .toko-tabs {
+    flex-basis: 100%;
+    max-width: none;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .toko-toolbar-btns {
+    width: 100%;
+    margin-left: 0;
+  }
+  .toko-toolbar-btns button {
+    flex: 1 1 0;
+  }
+}
+
+/* Status stok: teks berwarna, tanpa kapsul */
+.toko-status {
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.toko-status.is-good { color: var(--lp-good); }
+.toko-status.is-warn { color: var(--lp-warn); }
+.toko-status.is-bad { color: var(--lp-bad); }
+.toko-status.is-muted { color: var(--lp-muted); }
+
+.toko-small.toko-text-good { color: var(--lp-good); }
+
+/* Nama band di bawah nama produk */
+.laporan-td-produk .toko-block {
+  margin-top: 2px;
+}
+
+/* HP: kolom pendukung tabel stok disembunyikan supaya Sisa & Status langsung terlihat
+   (cetak PDF dan Excel tetap lengkap) */
+@media screen and (max-width: 600px) {
+  .toko-hide-hp {
+    display: none;
+  }
+  .toko-stok-table .laporan-td-produk {
+    min-width: 0;
+  }
+  .toko-stok-table th,
+  .toko-stok-table td {
+    padding-left: 8px;
+    padding-right: 8px;
   }
 }

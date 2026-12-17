@@ -837,25 +837,7 @@
   width: 100%;
 }
 
-.figma-hero-batch-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 9px;
-  width: fit-content;
-  max-width: 100%;
-  padding: 7px 14px;
-  border-radius: 999px;
-  background: rgba(22, 15, 28, 0.72);
-  border: 1px solid rgba(199, 221, 233, 0.35);
-  color: #f4eef8;
-  font-family: 'Figtree', sans-serif;
-  font-size: 13px;
-  line-height: 1.3;
-}
 
-.figma-hero-batch-pill strong {
-  color: #7dc8ff;
-}
 
 .figma-hero-title {
   font-family: 'Unbounded', sans-serif;
@@ -879,17 +861,14 @@
   display: block;
   font-family: 'Unbounded', sans-serif;
   font-weight: 900;
-  letter-spacing: -0.03em;
-  color: rgba(180, 215, 255, 0.7);
-  background: linear-gradient(
-    180deg,
-    rgba(225, 242, 255, 0.85) 0%,
-    rgba(140, 185, 255, 0.3) 45%,
-    rgba(80, 110, 215, 0.45) 100%
-  );
+  /* Tanpa text-stroke: kontur font Unbounded saling tumpuk sehingga garis
+     tepinya ikut tergambar di dalam huruf dan terlihat berantakan. */
+  letter-spacing: -0.01em;
+  color: #c9e3ff;
+  background: linear-gradient(180deg, #f2f8ff 0%, #b9dbff 45%, #7f9ef0 100%);
   -webkit-background-clip: text;
+  background-clip: text;
   -webkit-text-fill-color: transparent;
-  -webkit-text-stroke: 1.5px rgba(215, 235, 255, 0.9);
   filter: drop-shadow(0px 4px 6px rgba(27, 42, 107, 0.55));
 }
 
@@ -898,7 +877,7 @@
   font-weight: 500;
   font-size: clamp(16px, 1.4vw, 18px);
   line-height: 30px;
-  color: #050407;
+  color: #ffffff;
   max-width: 540px;
   letter-spacing: 0.01em;
 }
@@ -1242,7 +1221,7 @@
   text-overflow: ellipsis;
 }
 
-.figma-card-slot {
+.figma-card-stok {
   font-family: 'Figtree', sans-serif;
   font-weight: 700;
   color: #ffffff;
@@ -1251,7 +1230,7 @@
   flex-shrink: 0;
 }
 
-.figma-card-slot.is-po {
+.figma-card-stok.is-po {
   color: #7dc8ff;
   background: rgba(125, 200, 255, 0.16);
   border: 1px solid rgba(125, 200, 255, 0.4);
@@ -1261,7 +1240,7 @@
   letter-spacing: 0.03em;
 }
 
-.figma-card-slot.is-empty {
+.figma-card-stok.is-empty {
   color: #8d90a0;
 }
 
@@ -1603,9 +1582,6 @@
   .figma-hero-desc {
     max-width: 600px;
   }
-  .figma-hero-batch-pill {
-    justify-content: center;
-  }
   .figma-countdown {
     justify-content: center;
   }
@@ -1741,10 +1717,6 @@
   .figma-hero-desc {
     font-size: 15px;
     line-height: 24px;
-  }
-  .figma-hero-batch-pill {
-    font-size: 12px;
-    padding: 6px 12px;
   }
   .figma-hero-cta-row {
     width: 100%;
@@ -2079,17 +2051,17 @@
 }
 
 /* Kartu mode terang berlatar putih: teks stok pakai warna gelap agar terbaca */
-[data-theme='light'] .figma-card-slot {
+[data-theme='light'] .figma-card-stok {
   color: #120e24;
 }
 
-[data-theme='light'] .figma-card-slot.is-po {
+[data-theme='light'] .figma-card-stok.is-po {
   color: #1d4ed8;
   background: #eff6ff;
   border-color: #bfdbfe;
 }
 
-[data-theme='light'] .figma-card-slot.is-empty {
+[data-theme='light'] .figma-card-stok.is-empty {
   color: #64748b;
 }
 
@@ -2189,47 +2161,7 @@
   color: #475569;
 }
 
-.figma-footer-admin-btn {
-  min-height: 38px;
-  padding: 0 14px;
-  border-radius: 8px;
-  border: 1px solid rgba(199, 221, 233, 0.55);
-  background-color: rgba(255, 255, 255, 0.08);
-  color: #f4eef8;
-  font-family: 'Figtree', sans-serif;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background-color 0.15s ease, border-color 0.15s ease;
-}
 
-.figma-footer-admin-btn:hover {
-  background-color: rgba(255, 255, 255, 0.16);
-  border-color: #7dc8ff;
-}
-
-[data-theme='light'] .figma-footer-admin-btn {
-  background-color: #ffffff;
-  border-color: #cbd5e1;
-  color: #2b1e79;
-}
-
-[data-theme='light'] .figma-footer-admin-btn:hover {
-  background-color: #2b1e79;
-  border-color: #2b1e79;
-  color: #ffffff;
-}
-
-[data-theme='light'] .figma-hero-batch-pill {
-  background-color: #ffffff;
-  border-color: #cbd5e1;
-  color: #120e24;
-  box-shadow: 0 2px 10px rgba(43, 30, 121, 0.06);
-}
-
-[data-theme='light'] .figma-hero-batch-pill strong {
-  color: #2b1e79;
-}
 
 [data-theme='light'] .figma-mobile-menu-btn {
   background-color: #f8f9fc;
@@ -2265,4 +2197,140 @@
   background-color: #eef1fb;
   border-color: #2b1e79;
   color: #2b1e79;
+}
+
+/* ==========================================================================
+   HEADER: tombol kanan (Batch, Mode Terang, Keranjang, Profil) disamakan
+   tinggi, bentuk pil, ukuran huruf, dan posisinya supaya sejajar rapi.
+   ========================================================================== */
+.figma-nav-actions {
+  --nav-pill-h: 42px;
+  gap: 12px;
+}
+
+.figma-nav-actions .figma-badge,
+.figma-nav-actions .figma-theme-toggle--landing,
+.figma-nav-actions .figma-cart-btn,
+.figma-nav-actions .figma-profile-btn {
+  box-sizing: border-box;
+  height: var(--nav-pill-h);
+  min-height: var(--nav-pill-h);
+  padding: 0 18px;
+  gap: 8px;
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+/* Profil: avatar + nama sebaris di dalam pil, bukan ikon dengan label di bawah */
+.figma-nav-actions .figma-profile-btn {
+  flex-direction: row;
+  align-items: center;
+  padding: 0 16px 0 6px;
+  border: 1px solid rgba(199, 221, 233, 0.65);
+  background: rgba(199, 221, 233, 0.08);
+}
+
+.figma-nav-actions .figma-profile-btn:hover {
+  background: rgba(255, 255, 255, 0.12);
+  border-color: #7dc8ff;
+}
+
+.figma-nav-actions .figma-profile-btn.is-admin-active {
+  border-color: #7dc8ff;
+}
+
+.figma-nav-actions .figma-profile-avatar {
+  width: 30px;
+  height: 30px;
+}
+
+.figma-nav-actions .figma-profile-label {
+  font-size: 14px;
+  font-weight: 600;
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+[data-theme='light'] .figma-nav-actions .figma-profile-btn {
+  background: #ffffff;
+  border-color: #cbd5e1;
+}
+
+[data-theme='light'] .figma-nav-actions .figma-profile-btn:hover,
+[data-theme='light'] .figma-nav-actions .figma-profile-btn.is-admin-active {
+  border-color: #2b1e79;
+}
+
+@media (max-width: 1280px) {
+  .figma-nav-actions {
+    --nav-pill-h: 40px;
+    gap: 10px;
+  }
+  .figma-nav-actions .figma-badge,
+  .figma-nav-actions .figma-theme-toggle--landing,
+  .figma-nav-actions .figma-cart-btn {
+    padding: 0 14px;
+    font-size: 13px;
+  }
+}
+
+@media (max-width: 768px) {
+  .figma-nav-actions {
+    --nav-pill-h: 36px;
+    gap: 8px;
+  }
+  .figma-nav-actions .figma-badge,
+  .figma-nav-actions .figma-theme-toggle--landing,
+  .figma-nav-actions .figma-cart-btn {
+    padding: 0 11px;
+  }
+}
+
+@media (max-width: 560px) {
+  .figma-nav-actions {
+    gap: 6px;
+  }
+  .figma-nav-actions .figma-theme-toggle--landing {
+    width: var(--nav-pill-h);
+    padding: 0;
+  }
+  .figma-nav-actions .figma-cart-btn {
+    padding: 0 10px;
+  }
+  /* Label profil disembunyikan: pil jadi lingkaran avatar saja */
+  .figma-nav-actions .figma-profile-btn {
+    width: var(--nav-pill-h);
+    padding: 0;
+    justify-content: center;
+  }
+  .figma-nav-actions .figma-profile-avatar {
+    width: 28px;
+    height: 28px;
+  }
+}
+
+@media (max-width: 1100px) {
+  .figma-nav-actions .figma-mobile-menu-btn {
+    width: var(--nav-pill-h);
+    height: var(--nav-pill-h);
+  }
+}
+
+/* Katalog kosong / sedang dimuat dari database */
+.figma-catalog-empty {
+  margin: 24px 0 0;
+  padding: 28px 16px;
+  text-align: center;
+  font-size: 15px;
+  color: rgba(255, 255, 255, 0.72);
+  border: 1px dashed rgba(255, 255, 255, 0.2);
+  border-radius: 14px;
+}
+[data-theme='light'] .figma-catalog-empty {
+  color: #5b5675;
+  border-color: rgba(43, 30, 121, 0.2);
 }

@@ -24,7 +24,8 @@ async function request(endpoint, options = {}) {
     }
 
     if (!res.ok) {
-      throw new Error(data?.error || `HTTP ${res.status}`)
+      // status dibawa supaya pemanggil bisa membedakan "ditolak server" dari "server mati"
+      throw Object.assign(new Error(data?.error || `HTTP ${res.status}`), { status: res.status })
     }
 
     return data
@@ -48,7 +49,7 @@ export async function fetchMeta() {
 
 // ── PRODUK CRUD ────────────────────────────────────────────────────────────
 export async function fetchProdukAndBatches() {
-  return request('/produk.php', { method: 'GET' })
+  return request('/api/produk-batch', { method: 'GET' })
 }
 
 export async function fetchProducts({ search = '', limit = 30, offset = 0 } = {}) {
@@ -181,7 +182,7 @@ export async function updateOrder(orderId, payload) {
 }
 
 // ── LAPORAN PENJUALAN ──────────────────────────────────────────────────────
-function laporanQuery({ dari, sampai, status = 'PAID', hari = [], band = null, member = null }) {
+function laporanQuery({ dari, sampai, status = 'PAID', hari = [], band = null, member = null, batch = null, jenis = null }) {
   return new URLSearchParams({
     dari,
     sampai,
@@ -189,6 +190,8 @@ function laporanQuery({ dari, sampai, status = 'PAID', hari = [], band = null, m
     ...(hari.length > 0 ? { hari: hari.join(',') } : {}),
     ...(band !== null && band !== '' ? { band: String(band) } : {}),
     ...(member !== null && member !== '' ? { member: String(member) } : {}),
+    ...(batch !== null && batch !== '' ? { batch: String(batch) } : {}),
+    ...(jenis ? { jenis } : {}),
   }).toString()
 }
 
@@ -226,4 +229,34 @@ export async function deleteOrder(orderId) {
   return request(`/api/orders/${orderId}`, {
     method: 'DELETE',
   })
+}
+
+// ── KATALOG WEBSITE & GRUP K-POP (disimpan di database) ────────────────────
+export async function fetchKatalog() {
+  return request('/api/katalog', { method: 'GET', timeoutMs: 15000 })
+}
+
+// payload: { band_id, nama_member, edisi, harga, jenis_stok, sisa_stok, gambar_url }
+export async function createKatalogCard(payload) {
+  return request('/api/katalog', { method: 'POST', body: JSON.stringify(payload) })
+}
+
+// payload (semua opsional): { harga, jenis_stok, sisa_stok, edisi, gambar_url, tampil }
+export async function updateKatalogCard(productId, payload) {
+  return request(`/api/katalog/${productId}`, { method: 'PATCH', body: JSON.stringify(payload) })
+}
+
+export async function saveKatalogUrutan(productIds) {
+  return request('/api/katalog/urutan', {
+    method: 'PUT',
+    body: JSON.stringify({ product_ids: productIds }),
+  })
+}
+
+export async function createBand({ nama_band, nama_lengkap }) {
+  return request('/api/bands', { method: 'POST', body: JSON.stringify({ nama_band, nama_lengkap }) })
+}
+
+export async function deleteBand(bandId) {
+  return request(`/api/bands/${bandId}`, { method: 'DELETE' })
 }

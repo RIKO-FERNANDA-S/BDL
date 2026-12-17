@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { fetchLaporan, fetchLaporanDetail, fetchLaporanOpsi } from '../services/api'
+import { unduhPdf, namaFileAman } from '../utils/laporanExport'
 import './FigmaLaporan.css'
 
 // ─────────────────────────────────────────────────────────────
@@ -41,7 +42,39 @@ const formatBulanPendek = (iso) => {
   return `${BULAN_PENDEK[d.getMonth()]} ${String(d.getFullYear()).slice(2)}`
 }
 // Minggu Senin–Minggu, mis. "16 Nov – 22 November 2026"
-const labelMinggu = (r) => `${formatTanggalPendek(r.awal_minggu)} – ${formatTanggal(r.akhir_minggu)}`
+const labelMinggu = (r) =>
+  r.awal_minggu === r.akhir_minggu
+    ? formatTanggal(r.awal_minggu)
+    : `${formatTanggalPendek(r.awal_minggu)} – ${formatTanggal(r.akhir_minggu)}`
+
+// Minggu & bulan dari server memakai kalender penuh (mis. minggu 26 Okt – 1 Nov).
+// Labelnya dipotong ke periode yang dipilih supaya laporan (layar, PDF, Excel)
+// tidak menyebut tanggal di luar periode. Angkanya sudah hanya dari dalam periode.
+function rapikanKePeriode(lap, dari, sampai) {
+  if (!lap) return lap
+  const potong = (a, b) => [a < dari ? dari : a, b > sampai ? sampai : b]
+  const mingguan = (lap.mingguan || []).map((r) => {
+    const [a, b] = potong(String(r.awal_minggu).slice(0, 10), String(r.akhir_minggu).slice(0, 10))
+    return { ...r, awal_minggu: a, akhir_minggu: b }
+  })
+  const bulanan = (lap.bulanan || []).map((r) => {
+    const awal = String(r.bulan).slice(0, 10)
+    const d = parseISO(awal)
+    const akhir = toISO(new Date(d.getFullYear(), d.getMonth() + 1, 0))
+    const [a, b] = potong(awal, akhir)
+    if (a === awal && b === akhir) return r
+    return { ...r, nama_bulan: a === b ? formatTanggal(a) : `${formatTanggalPendek(a)} – ${formatTanggal(b)}` }
+  })
+  return { ...lap, mingguan, bulanan }
+}
+
+// Rentang tanggal pesanan sebuah batch di dalam periode laporan
+const tanggalPesananBatch = (b) =>
+  !b?.pesanan_pertama
+    ? '-'
+    : b.pesanan_pertama.slice(0, 10) === String(b.pesanan_terakhir).slice(0, 10)
+    ? formatTanggal(b.pesanan_pertama.slice(0, 10))
+    : `${formatTanggalPendek(b.pesanan_pertama.slice(0, 10))} – ${formatTanggal(String(b.pesanan_terakhir).slice(0, 10))}`
 const pertumbuhanLabel = (v) => (v == null ? '–' : `${v > 0 ? '+' : ''}${Number(v).toLocaleString('id-ID')}%`)
 const rupiah = (n) => 'Rp' + Math.round(Number(n) || 0).toLocaleString('id-ID')
 const angka = (n) => (Number(n) || 0).toLocaleString('id-ID')
@@ -61,6 +94,7 @@ const PERIOD_TYPES = [
   { id: 'bulan', label: 'Per bulan' },
   { id: 'tahun', label: 'Per tahun' },
   { id: 'rentang', label: 'Rentang bebas' },
+  { id: 'batch', label: 'Per batch' },
 ]
 
 const todayDate = () => {
@@ -92,6 +126,26 @@ const RENTANG_SHORTCUTS = [
 const jumlahHari = (dari, sampai) => Math.round((parseISO(sampai) - parseISO(dari)) / 86400000) + 1
 
 const STATUS_LABEL = { PAID: 'Sudah dibayar', UNPAID: 'Belum dibayar', SEMUA: 'Semua pesanan' }
+// Jenis stok barang saat dibeli (detail_pesanan.jenis_stok)
+const JENIS_LABEL = { PO: 'Pre-Order', READY: 'Ready Stock' }
+
+// Label singkat batch, mis. "Batch 04 · Korea Selatan"
+const labelBatch = (b) => (b ? `${b.no_batch}${b.nama_region && b.nama_region !== '-' ? ' · ' + b.nama_region : ''}` : '')
+const masaPO = (b) =>
+  b?.mulai_po
+    ? `${formatTanggalPendek(b.mulai_po)} – ${b.tutup_po ? formatTanggal(b.tutup_po) : '?'}`
+    : 'Tanggal belum diatur'
+
+// Pil kecil "PO 2 · Ready 1" untuk satu pesanan
+function JenisPills({ po, ready }) {
+  return (
+    <span className="laporan-jenis-pills">
+      {po > 0 && <span className="laporan-jenis-pill is-po">PO {po}</span>}
+      {ready > 0 && <span className="laporan-jenis-pill is-ready">Ready {ready}</span>}
+      {!po && !ready && <span className="toko-small">-</span>}
+    </span>
+  )
+}
 
 // ─────────────────────────────────────────────────────────────
 // Grafik batang SVG (tanpa library)
@@ -228,7 +282,7 @@ function HBarList({ rows, labelKey, valueKey, format, subFor }) {
 // ─────────────────────────────────────────────────────────────
 // Ekspor Excel (.xlsx) — exceljs dimuat hanya saat tombol diklik
 // ─────────────────────────────────────────────────────────────
-async function exportExcel({ laporan, detail, filter, periodeLabel, produkLabel, mode }) {
+async function exportExcel({ laporan, detail, filter, periodeLabel, jenisPeriode, produkLabel, batchLabel, mode, namaFile }) {
   const [{ default: ExcelJS }, { addNativeCharts, rangeRef }] = await Promise.all([
     import('exceljs'),
     import('../utils/xlsxCharts'),
@@ -278,9 +332,12 @@ async function exportExcel({ laporan, detail, filter, periodeLabel, produkLabel,
   s1.getCell('A1').value = 'LAPORAN PENJUALAN — GO CLOSERZ'
   s1.getCell('A1').font = { bold: true, size: 14 }
   const info = [
+    ['Jenis periode', jenisPeriode],
     ['Periode', periodeLabel],
     ['Status pembayaran', STATUS_LABEL[filter.status]],
     ['Band & member', produkLabel],
+    ['Batch', batchLabel || 'Semua batch'],
+    ['Jenis stok', filter.jenis ? JENIS_LABEL[filter.jenis] : 'Pre-Order & Ready Stock'],
     ['Dicetak', new Date().toLocaleString('id-ID')],
   ]
   info.forEach(([k, v], i) => {
@@ -291,7 +348,7 @@ async function exportExcel({ laporan, detail, filter, periodeLabel, produkLabel,
   const rk = laporan.ringkasan
   addTable(
     s1,
-    8,
+    10,
     [
       { header: 'Indikator', value: () => null, width: 28 },
       { header: 'Nilai', value: () => null, width: 22 },
@@ -306,9 +363,13 @@ async function exportExcel({ laporan, detail, filter, periodeLabel, produkLabel,
     ['Jumlah buyer', rk.jumlah_buyer, '#,##0'],
     ['Hari dengan penjualan', rk.jumlah_hari_aktif, '#,##0'],
   ]
+  ;(laporan.jenis_stok || []).forEach((j) => {
+    kpis.push([`Kartu ${j.label} (pcs)`, j.total_barang, '#,##0'])
+    kpis.push([`Pendapatan ${j.label}`, j.total_pendapatan, RP])
+  })
   kpis.forEach(([k, v, fmt], i) => {
-    s1.getCell(`A${9 + i}`).value = k
-    const c = s1.getCell(`B${9 + i}`)
+    s1.getCell(`A${11 + i}`).value = k
+    const c = s1.getCell(`B${11 + i}`)
     c.value = v
     c.numFmt = fmt
   })
@@ -414,6 +475,72 @@ async function exportExcel({ laporan, detail, filter, periodeLabel, produkLabel,
     perMember
   )
 
+  // Sheet: Per batch (+ tabel Pre-Order vs Ready Stock di bawahnya)
+  const perBatch = laporan.per_batch || []
+  const sB = wb.addWorksheet('Per Batch')
+  const endBatch = addTable(
+    sB,
+    1,
+    [
+      { header: 'Batch', value: (x) => x.no_batch, width: 22 },
+      { header: 'Region', value: (x) => x.nama_region, width: 15 },
+      { header: 'Status Kirim', value: (x) => x.status_pengiriman, width: 16 },
+      // Laporan per batch: tampilkan masa PO batch. Periode lain: tanggal pesanan di dalam periode.
+      ...(batchLabel
+        ? [
+            { header: 'Mulai PO', value: (x) => (x.mulai_po ? formatTanggal(x.mulai_po) : '-'), width: 18 },
+            { header: 'Tutup PO', value: (x) => (x.tutup_po ? formatTanggal(x.tutup_po) : '-'), width: 18 },
+          ]
+        : [
+            { header: 'Pesanan Pertama', value: (x) => (x.pesanan_pertama ? formatTanggal(x.pesanan_pertama.slice(0, 10)) : '-'), width: 18 },
+            { header: 'Pesanan Terakhir', value: (x) => (x.pesanan_terakhir ? formatTanggal(String(x.pesanan_terakhir).slice(0, 10)) : '-'), width: 18 },
+          ]),
+      { header: 'Pesanan', value: (x) => x.jumlah_pesanan, width: 10, numFmt: '#,##0' },
+      { header: 'Pembeli', value: (x) => x.buyer_unik, width: 10, numFmt: '#,##0' },
+      { header: 'Kartu PO', value: (x) => x.barang_po, width: 10, numFmt: '#,##0' },
+      { header: 'Kartu Ready', value: (x) => x.barang_ready, width: 12, numFmt: '#,##0' },
+      { header: 'Total Kartu', value: (x) => x.total_barang, width: 12, numFmt: '#,##0' },
+      { header: 'Pendapatan PO', value: (x) => x.pendapatan_po, width: 16, numFmt: RP },
+      { header: 'Pendapatan Ready', value: (x) => x.pendapatan_ready, width: 17, numFmt: RP },
+      { header: 'Omzet', value: (x) => x.total_pendapatan, width: 16, numFmt: RP },
+      { header: 'Sudah Dibayar', value: (x) => x.sudah_dibayar, width: 16, numFmt: RP },
+      { header: 'Belum Dibayar', value: (x) => x.belum_dibayar, width: 16, numFmt: RP },
+      { header: 'Kontribusi', value: (x) => x.kontribusi_persen, width: 12, numFmt: PCT },
+    ],
+    perBatch
+  )
+  if (perBatch.length > 1) {
+    const sum = (k) => perBatch.reduce((a, x) => a + (Number(x[k]) || 0), 0)
+    addTotalRow(sB, endBatch, {
+      1: { value: 'TOTAL' },
+      6: { value: sum('jumlah_pesanan'), numFmt: '#,##0' },
+      8: { value: sum('barang_po'), numFmt: '#,##0' },
+      9: { value: sum('barang_ready'), numFmt: '#,##0' },
+      10: { value: sum('total_barang'), numFmt: '#,##0' },
+      11: { value: sum('pendapatan_po'), numFmt: RP },
+      12: { value: sum('pendapatan_ready'), numFmt: RP },
+      13: { value: sum('total_pendapatan'), numFmt: RP },
+      14: { value: sum('sudah_dibayar'), numFmt: RP },
+      15: { value: sum('belum_dibayar'), numFmt: RP },
+    })
+  }
+  const jenisRows = laporan.jenis_stok || []
+  const jenisHeaderRow = endBatch + 3
+  addTable(
+    sB,
+    jenisHeaderRow,
+    [
+      { header: 'Jenis Stok', value: (x) => x.label },
+      { header: 'Pesanan', value: (x) => x.jumlah_pesanan, numFmt: '#,##0' },
+      { header: 'Kartu (pcs)', value: (x) => x.total_barang, numFmt: '#,##0' },
+      { header: 'Pendapatan', value: (x) => x.total_pendapatan, numFmt: RP },
+      { header: 'Porsi Kartu', value: (x) => x.persen_barang, numFmt: PCT },
+      { header: 'Porsi Pendapatan', value: (x) => x.persen_pendapatan, numFmt: PCT },
+    ],
+    jenisRows
+  )
+  sB.views = [{ state: 'frozen', ySplit: 1 }]
+
   // Sheet 5: Detail pesanan
   const s5 = wb.addWorksheet('Detail Pesanan')
   const endDetail = addTable(
@@ -431,6 +558,8 @@ async function exportExcel({ laporan, detail, filter, periodeLabel, produkLabel,
       { header: 'Metode', value: (x) => x.nama_metode, width: 14 },
       { header: 'Status', value: (x) => x.status_payment, width: 10 },
       { header: 'Data', value: (x) => (x.is_dummy ? 'Dummy' : 'Asli'), width: 8 },
+      { header: 'Kartu PO', value: (x) => x.barang_po, width: 10, numFmt: '#,##0' },
+      { header: 'Kartu Ready', value: (x) => x.barang_ready, width: 12, numFmt: '#,##0' },
     ],
     detail
   )
@@ -438,9 +567,11 @@ async function exportExcel({ laporan, detail, filter, periodeLabel, produkLabel,
     1: { value: 'TOTAL' },
     7: { value: detail.reduce((a, x) => a + (Number(x.total_barang) || 0), 0), numFmt: '#,##0' },
     8: { value: detail.reduce((a, x) => a + (Number(x.total_harga) || 0), 0), numFmt: RP },
+    12: { value: detail.reduce((a, x) => a + (Number(x.barang_po) || 0), 0), numFmt: '#,##0' },
+    13: { value: detail.reduce((a, x) => a + (Number(x.barang_ready) || 0), 0), numFmt: '#,##0' },
   })
   s5.views = [{ state: 'frozen', ySplit: 1 }]
-  s5.autoFilter = { from: 'A1', to: 'K1' }
+  s5.autoFilter = { from: 'A1', to: 'M1' }
 
   // ── Grafik Excel asli di sheet Ringkasan, merujuk ke sel data sheet lain ──
   const charts = []
@@ -527,6 +658,44 @@ async function exportExcel({ laporan, detail, filter, periodeLabel, produkLabel,
     })
   }
 
+  if (perBatch.length > 0) {
+    const last = 1 + perBatch.length
+    charts.push({
+      sheetName: 'Ringkasan',
+      type: 'bar',
+      title: 'Omzet per batch',
+      anchor: { fromCol: 3, fromRow: 61, toCol: 10, toRow: 80 },
+      valueFormat: RP,
+      color: '0EA5E9',
+      series: {
+        name: 'Omzet',
+        nameRef: rangeRef('Per Batch', 13, 1),
+        catRef: rangeRef('Per Batch', 1, 2, last),
+        valRef: rangeRef('Per Batch', 13, 2, last),
+        categories: perBatch.map((x) => x.no_batch),
+        values: perBatch.map((x) => x.total_pendapatan),
+      },
+    })
+  }
+  if (jenisRows.some((j) => j.total_barang > 0)) {
+    const first = jenisHeaderRow + 1
+    const last = jenisHeaderRow + jenisRows.length
+    charts.push({
+      sheetName: 'Ringkasan',
+      type: 'pie',
+      title: 'Kartu terjual: Pre-Order vs Ready Stock',
+      anchor: { fromCol: 10, fromRow: 61, toCol: 15, toRow: 80 },
+      series: {
+        name: 'Kartu',
+        nameRef: rangeRef('Per Batch', 3, jenisHeaderRow),
+        catRef: rangeRef('Per Batch', 1, first, last),
+        valRef: rangeRef('Per Batch', 3, first, last),
+        categories: jenisRows.map((x) => x.label),
+        values: jenisRows.map((x) => x.total_barang),
+      },
+    })
+  }
+
   const buffer = await wb.xlsx.writeBuffer()
   const blob =
     charts.length > 0
@@ -535,7 +704,7 @@ async function exportExcel({ laporan, detail, filter, periodeLabel, produkLabel,
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
-  a.download = `laporan-penjualan_${filter.dari}_sd_${filter.sampai}.xlsx`
+  a.download = `${namaFile}.xlsx`
   document.body.appendChild(a)
   a.click()
   a.remove()
@@ -556,14 +725,23 @@ export default function FigmaLaporan() {
     status: 'PAID',
     band: null, // band_id, null = semua band
     member: null, // member_id, 0 = barang grup/set, null = semua member
+    batch: null, // batch_id, hanya terisi saat jenis periode "Per batch"
+    jenis: null, // 'PO' | 'READY' | null = semua jenis stok
   })
   const [periodType, setPeriodType] = useState('bulan') // 'hari' | 'bulan' | 'tahun' | 'rentang'
   const [bands, setBands] = useState([]) // [{ band_id, nama_band, nama_lengkap, members: [...] }]
+  const [batches, setBatches] = useState([]) // terbaru di depan: [{ batch_id, no_batch, dari, sampai, ... }]
 
   useEffect(() => {
     fetchLaporanOpsi()
-      .then((res) => setBands(Array.isArray(res?.bands) ? res.bands : []))
-      .catch(() => setBands([]))
+      .then((res) => {
+        setBands(Array.isArray(res?.bands) ? res.bands : [])
+        setBatches(Array.isArray(res?.batches) ? res.batches : [])
+      })
+      .catch(() => {
+        setBands([])
+        setBatches([])
+      })
   }, [])
   const [mode, setMode] = useState('harian') // 'harian' | 'bulanan'
   const [metric, setMetric] = useState('total_pendapatan') // atau 'jumlah_pesanan'
@@ -583,7 +761,7 @@ export default function FigmaLaporan() {
     try {
       const [lap, det] = await Promise.all([fetchLaporan(f), fetchLaporanDetail(f)])
       if (id !== reqIdRef.current) return
-      setLaporan(lap)
+      setLaporan(rapikanKePeriode(lap, f.dari, f.sampai))
       setDetail(Array.isArray(det?.rows) ? det.rows : [])
       setDetailPage(0)
     } catch (err) {
@@ -621,11 +799,44 @@ export default function FigmaLaporan() {
     return iso >= filter.dari && iso <= filter.sampai ? t : parseISO(filter.dari)
   }
 
+  // ── Per batch: rentang tanggal mengikuti masa PO + semua pesanan batch tersebut ──
+  const selectedBatch = batches.find((b) => b.batch_id === filter.batch) || null
+  const applyBatch = (b) => {
+    if (!b) return
+    const fallback = toISO(todayDate())
+    const dari = b.dari || fallback
+    const sampai = b.sampai && b.sampai >= dari ? b.sampai : dari
+    setFilter((f) => ({ ...f, batch: b.batch_id, dari, sampai }))
+  }
+  const pickBatch = (value) => applyBatch(batches.find((b) => b.batch_id === Number(value)))
+  const batchIndex = selectedBatch ? batches.indexOf(selectedBatch) : -1
+  // daftar diurutkan terbaru dulu → "sebelumnya" (lebih lama) = indeks berikutnya
+  const shiftBatch = (delta) => applyBatch(batches[batchIndex - delta])
+
   const changePeriodType = (type) => {
     setPeriodType(type)
+    if (type === 'batch') {
+      const pick =
+        selectedBatch ||
+        batches.find((b) => b.is_active && b.jumlah_pesanan > 0) ||
+        batches.find((b) => b.jumlah_pesanan > 0) ||
+        batches[0]
+      applyBatch(pick)
+      return
+    }
+    if (filter.batch !== null) setFilter((f) => ({ ...f, batch: null }))
     if (type === 'rentang') return // rentang bebas memakai tanggal yang sedang aktif
     const [d1, d2] = rangeFor(type, anchorDate())
     setRange(d1, d2)
+  }
+
+  // Dari tabel "Penjualan per batch": buka laporan lengkap satu batch
+  const openBatch = (batchId) => {
+    const b = batches.find((x) => x.batch_id === batchId)
+    if (!b) return
+    setPeriodType('batch')
+    applyBatch(b)
+    window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
   const goTo = (date) => {
@@ -674,6 +885,7 @@ export default function FigmaLaporan() {
     return selectedBand ? `${bandPart} · Semua member` : 'Semua band & member'
   })()
   const produkFiltered = filter.band !== null || filter.member !== null
+  const filterLabel = `${STATUS_LABEL[filter.status]} · ${produkLabel}${filter.jenis ? ' · Hanya ' + JENIS_LABEL[filter.jenis] : ''}`
 
   const rangeInvalid = filter.dari > filter.sampai
   const periodeLabel =
@@ -691,6 +903,10 @@ export default function FigmaLaporan() {
   // Judul periode yang mudah dibaca admin
   const periodeJudul = rangeInvalid
     ? 'Rentang tanggal tidak valid'
+    : periodType === 'batch'
+    ? selectedBatch
+      ? labelBatch(selectedBatch)
+      : 'Belum ada batch'
     : periodType === 'hari'
     ? `${HARI[(dariDate.getDay() + 6) % 7].long}, ${formatTanggal(filter.dari)}`
     : periodType === 'bulan'
@@ -700,13 +916,17 @@ export default function FigmaLaporan() {
     : periodeLabel
   const periodeSub = rangeInvalid
     ? 'Tanggal awal tidak boleh melebihi tanggal akhir.'
+    : periodType === 'batch'
+    ? selectedBatch
+      ? `Masa PO ${masaPO(selectedBatch)} · Status kirim: ${selectedBatch.status_pengiriman}`
+      : 'Tambahkan batch di menu Batch terlebih dahulu.'
     : periodType === 'hari'
     ? '1 hari'
     : periodType === 'rentang'
     ? `${jumlahHari(filter.dari, filter.sampai)} hari`
     : `${formatTanggal(filter.dari)} – ${formatTanggal(filter.sampai)} · ${jumlahHari(filter.dari, filter.sampai)} hari`
   const isCurrentPeriod =
-    periodType !== 'rentang' && toISO(todayDate()) >= filter.dari && toISO(todayDate()) <= filter.sampai
+    periodType !== 'rentang' && periodType !== 'batch' && toISO(todayDate()) >= filter.dari && toISO(todayDate()) <= filter.sampai
   const currentLabel = { hari: 'Hari ini', bulan: 'Bulan ini', tahun: 'Tahun ini' }[periodType]
   const prevLabel = { hari: 'Hari sebelumnya', bulan: 'Bulan sebelumnya', tahun: 'Tahun sebelumnya' }[periodType]
   const nextLabel = { hari: 'Hari berikutnya', bulan: 'Bulan berikutnya', tahun: 'Tahun berikutnya' }[periodType]
@@ -747,12 +967,41 @@ export default function FigmaLaporan() {
   const rk = laporan?.ringkasan
   const detailPages = Math.max(1, Math.ceil(detail.length / DETAIL_PAGE_SIZE))
   const dummyCount = detail.filter((d) => d.is_dummy).length
+  const jenisRows = laporan?.jenis_stok || []
+  const jenisPO = jenisRows.find((j) => j.jenis_stok === 'PO')
+  const jenisReady = jenisRows.find((j) => j.jenis_stok === 'READY')
+  const perBatch = laporan?.per_batch || []
+
+  // Nama file mengikuti periode yang dipilih, mis. laporan-penjualan_November-2026
+  const namaFileLaporan = (() => {
+    if (periodType === 'batch' && selectedBatch) {
+      return `laporan-penjualan_${namaFileAman(labelBatch(selectedBatch).split(' · ')[0])}`
+    }
+    if (periodType === 'hari') return `laporan-penjualan_${filter.dari}`
+    if (periodType === 'bulan') {
+      const bulan = dariDate.toLocaleDateString('id-ID', { month: 'long' })
+      return `laporan-penjualan_${namaFileAman(`${bulan} ${dariDate.getFullYear()}`)}`
+    }
+    if (periodType === 'tahun') return `laporan-penjualan_${dariDate.getFullYear()}`
+    return `laporan-penjualan_${filter.dari}_sd_${filter.sampai}`
+  })()
+  const jenisPeriodeLabel = PERIOD_TYPES.find((p) => p.id === periodType)?.label || 'Rentang bebas'
 
   const handleExport = async () => {
     if (!laporan) return
     setExporting(true)
     try {
-      await exportExcel({ laporan, detail, filter, periodeLabel, produkLabel, mode })
+      await exportExcel({
+        laporan,
+        detail,
+        filter,
+        periodeLabel,
+        jenisPeriode: jenisPeriodeLabel,
+        produkLabel,
+        batchLabel: periodType === 'batch' && selectedBatch ? labelBatch(selectedBatch) : null,
+        mode,
+        namaFile: namaFileLaporan,
+      })
     } catch (err) {
       setError('Gagal membuat file Excel: ' + (err.message || err))
     } finally {
@@ -794,9 +1043,50 @@ export default function FigmaLaporan() {
             {periodType === 'bulan' && 'Pilih bulan & tahun'}
             {periodType === 'tahun' && 'Pilih tahun'}
             {periodType === 'rentang' && 'Tentukan tanggal awal & akhir'}
+            {periodType === 'batch' && 'Pilih batch'}
           </div>
 
-          {periodType !== 'rentang' ? (
+          {periodType === 'batch' ? (
+            batches.length === 0 ? (
+              <p className="laporan-hint">Belum ada batch di database. Tambahkan dulu lewat menu Batch.</p>
+            ) : (
+              <div className="laporan-picker">
+                <button
+                  type="button"
+                  className="laporan-nav-btn"
+                  onClick={() => shiftBatch(-1)}
+                  disabled={batchIndex < 0 || batchIndex >= batches.length - 1}
+                  aria-label="Batch sebelumnya"
+                  title="Batch sebelumnya"
+                >
+                  ‹
+                </button>
+                <select
+                  className="admin-db-select laporan-picker-input laporan-batch-select"
+                  aria-label="Batch"
+                  value={filter.batch ?? ''}
+                  onChange={(e) => pickBatch(e.target.value)}
+                >
+                  {batches.map((b) => (
+                    <option key={b.batch_id} value={b.batch_id}>
+                      {labelBatch(b)}
+                      {b.is_active ? ' (aktif)' : ''} — {b.jumlah_pesanan} pesanan
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  className="laporan-nav-btn"
+                  onClick={() => shiftBatch(1)}
+                  disabled={batchIndex <= 0}
+                  aria-label="Batch berikutnya"
+                  title="Batch berikutnya"
+                >
+                  ›
+                </button>
+              </div>
+            )
+          ) : periodType !== 'rentang' ? (
             <div className="laporan-picker">
               <button
                 type="button"
@@ -981,6 +1271,18 @@ export default function FigmaLaporan() {
                 <option value="0">Barang grup / set (tanpa member)</option>
               </select>
             </label>
+            <label className="laporan-field">
+              <span>Jenis stok</span>
+              <select
+                className="admin-db-select"
+                value={filter.jenis ?? ''}
+                onChange={(e) => setFilter((f) => ({ ...f, jenis: e.target.value || null }))}
+              >
+                <option value="">Pre-Order &amp; Ready Stock</option>
+                <option value="PO">Hanya Pre-Order</option>
+                <option value="READY">Hanya Ready Stock</option>
+              </select>
+            </label>
             {produkFiltered && (
               <button
                 type="button"
@@ -1003,18 +1305,21 @@ export default function FigmaLaporan() {
             <span className="laporan-summary-eyebrow">{loading ? 'Memuat laporan…' : 'Laporan untuk'}</span>
             <strong className="laporan-summary-title">{periodeJudul}</strong>
             <span className="laporan-summary-sub">{periodeSub}</span>
-            <span className={`laporan-summary-produk ${produkFiltered || filter.status !== 'PAID' ? 'is-filtered' : ''}`}>
-              {STATUS_LABEL[filter.status]} · {produkLabel}
+            <span
+              className={`laporan-summary-produk ${produkFiltered || filter.jenis || filter.status !== 'PAID' ? 'is-filtered' : ''}`}
+            >
+              {filterLabel}
             </span>
           </div>
           <div className="laporan-actions-btns">
             <button
               type="button"
               className="figma-admin-btn-secondary"
-              onClick={() => window.print()}
+              onClick={() => unduhPdf(namaFileLaporan)}
               disabled={!laporan || loading}
+              title="Buka dialog cetak, lalu pilih Simpan sebagai PDF"
             >
-              Cetak
+              PDF
             </button>
             <button
               type="button"
@@ -1022,7 +1327,7 @@ export default function FigmaLaporan() {
               onClick={handleExport}
               disabled={!laporan || loading || exporting}
             >
-              {exporting ? 'Membuat file…' : 'Ekspor Excel'}
+              {exporting ? 'Membuat file…' : 'Excel'}
             </button>
           </div>
         </div>
@@ -1038,7 +1343,8 @@ export default function FigmaLaporan() {
       <div className="laporan-print-head">
         <h1>Laporan Penjualan — GO Closerz</h1>
         <p>
-          Periode: {periodeLabel} · {STATUS_LABEL[filter.status]} · {produkLabel}
+          {selectedBatch && periodType === 'batch' ? `Batch: ${labelBatch(selectedBatch)} · ` : ''}Periode: {periodeLabel} ·{' '}
+          {filterLabel}
         </p>
         <p>Dicetak: {new Date().toLocaleString('id-ID')}</p>
       </div>
@@ -1072,6 +1378,44 @@ export default function FigmaLaporan() {
               <strong>{angka(rk.jumlah_buyer)}</strong>
               <small>Orang berbeda</small>
             </div>
+          </div>
+
+          {/* ── PRE-ORDER vs READY STOCK ── */}
+          <div className="figma-admin-panel laporan-card">
+            <div>
+              <h3 className="laporan-card-title">Pre-Order vs Ready Stock</h3>
+              <p className="laporan-card-sub">
+                Dihitung dari jenis kartu saat dibeli. Satu pesanan bisa berisi keduanya.
+              </p>
+            </div>
+            <div className="laporan-jenis">
+              {[jenisPO, jenisReady].filter(Boolean).map((j) => (
+                <div key={j.jenis_stok} className={`laporan-jenis-item ${j.jenis_stok === 'PO' ? 'is-po' : 'is-ready'}`}>
+                  <span className="laporan-jenis-label">
+                    <i className="laporan-jenis-dot" aria-hidden="true" />
+                    {j.label}
+                  </span>
+                  <strong>{angka(j.total_barang)} kartu</strong>
+                  <small>
+                    {rupiah(j.total_pendapatan)} · {angka(j.jumlah_pesanan)} pesanan
+                  </small>
+                  <small>
+                    {(j.persen_barang || 0).toLocaleString('id-ID')}% dari kartu terjual ·{' '}
+                    {(j.persen_pendapatan || 0).toLocaleString('id-ID')}% dari pendapatan
+                  </small>
+                </div>
+              ))}
+            </div>
+            {(jenisPO?.total_barang || 0) + (jenisReady?.total_barang || 0) > 0 && (
+              <div
+                className="laporan-jenis-bar"
+                role="img"
+                aria-label={`Pre-Order ${jenisPO?.persen_barang || 0}%, Ready Stock ${jenisReady?.persen_barang || 0}% dari kartu terjual`}
+              >
+                <div className="is-po" style={{ width: `${jenisPO?.persen_barang || 0}%` }} />
+                <div className="is-ready" style={{ width: `${jenisReady?.persen_barang || 0}%` }} />
+              </div>
+            )}
           </div>
 
           {/* ── GRAFIK ── */}
@@ -1281,6 +1625,96 @@ export default function FigmaLaporan() {
             </div>
           )}
 
+          {/* ── PENJUALAN PER BATCH ── */}
+          <div className="figma-admin-panel laporan-card">
+            <h3 className="laporan-card-title">Penjualan per batch</h3>
+            <p className="laporan-card-sub">
+              {periodType === 'batch'
+                ? 'Rekap batch yang sedang dilihat.'
+                : 'Batch yang punya penjualan pada laporan ini, terbaru di atas. Klik "Lihat" untuk laporan lengkap satu batch.'}
+            </p>
+            {perBatch.length === 0 ? (
+              <div className="laporan-empty-small">Tidak ada data</div>
+            ) : (
+              <div className="laporan-table-wrap">
+                <table className="laporan-table">
+                  <thead>
+                    <tr>
+                      <th>Batch</th>
+                      <th>{periodType === 'batch' ? 'Masa PO' : 'Tanggal pesanan'}</th>
+                      <th>Status kirim</th>
+                      <th className="is-num">Pesanan</th>
+                      <th className="is-num">Kartu PO</th>
+                      <th className="is-num">Kartu Ready</th>
+                      <th className="is-num">Omzet</th>
+                      <th className="is-num">Sudah dibayar</th>
+                      <th className="is-num">Belum dibayar</th>
+                      <th>Kontribusi</th>
+                      {periodType !== 'batch' && <th className="laporan-noprint" aria-label="Aksi" />}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {perBatch.map((b) => (
+                      <tr key={b.batch_id}>
+                        <td className="is-nowrap">
+                          <strong>{b.no_batch}</strong>
+                          {b.is_active && <span className="laporan-jenis-pill is-ready laporan-batch-aktif">aktif</span>}
+                          <small className="toko-small toko-block">{b.nama_region}</small>
+                        </td>
+                        <td className="is-nowrap">{periodType === 'batch' ? masaPO(b) : tanggalPesananBatch(b)}</td>
+                        <td className="is-nowrap">{b.status_pengiriman}</td>
+                        <td className="is-num">
+                          {angka(b.jumlah_pesanan)}
+                          <small className="toko-small toko-block">{angka(b.buyer_unik)} pembeli</small>
+                        </td>
+                        <td className="is-num is-nowrap">
+                          {angka(b.barang_po)}
+                          <small className="toko-small toko-block">{rupiah(b.pendapatan_po)}</small>
+                        </td>
+                        <td className="is-num is-nowrap">
+                          {angka(b.barang_ready)}
+                          <small className="toko-small toko-block">{rupiah(b.pendapatan_ready)}</small>
+                        </td>
+                        <td className="is-num is-nowrap">
+                          <strong>{rupiah(b.total_pendapatan)}</strong>
+                        </td>
+                        <td className="is-num is-nowrap">{rupiah(b.sudah_dibayar)}</td>
+                        <td className="is-num is-nowrap">{rupiah(b.belum_dibayar)}</td>
+                        <td style={{ minWidth: 110 }}>
+                          <div className="toko-bar">
+                            <div className="toko-bar-fill" style={{ width: `${Math.min(100, b.kontribusi_persen || 0)}%` }} />
+                          </div>
+                          <small className="toko-small">{(b.kontribusi_persen || 0).toLocaleString('id-ID')}%</small>
+                        </td>
+                        {periodType !== 'batch' && (
+                          <td className="laporan-noprint">
+                            <button type="button" className="laporan-chip" onClick={() => openBatch(b.batch_id)}>
+                              Lihat
+                            </button>
+                          </td>
+                        )}
+                      </tr>
+                    ))}
+                  </tbody>
+                  {perBatch.length > 1 && (
+                    <tfoot>
+                      <tr>
+                        <td colSpan={3}>Total</td>
+                        <td className="is-num">{angka(perBatch.reduce((a, b) => a + b.jumlah_pesanan, 0))}</td>
+                        <td className="is-num">{angka(perBatch.reduce((a, b) => a + b.barang_po, 0))}</td>
+                        <td className="is-num">{angka(perBatch.reduce((a, b) => a + b.barang_ready, 0))}</td>
+                        <td className="is-num is-nowrap">{rupiah(perBatch.reduce((a, b) => a + b.total_pendapatan, 0))}</td>
+                        <td className="is-num is-nowrap">{rupiah(perBatch.reduce((a, b) => a + b.sudah_dibayar, 0))}</td>
+                        <td className="is-num is-nowrap">{rupiah(perBatch.reduce((a, b) => a + b.belum_dibayar, 0))}</td>
+                        <td colSpan={periodType !== 'batch' ? 2 : 1} />
+                      </tr>
+                    </tfoot>
+                  )}
+                </table>
+              </div>
+            )}
+          </div>
+
           {/* ── PENJUALAN PER IDOL (Laporan 3) ── */}
           <div className="figma-admin-panel laporan-card">
             <h3 className="laporan-card-title">Penjualan per idol</h3>
@@ -1406,6 +1840,7 @@ export default function FigmaLaporan() {
                         <th>Tanggal</th>
                         <th>Pembeli</th>
                         <th>Produk</th>
+                        <th>Jenis</th>
                         <th className="is-num">Jumlah</th>
                         <th className="is-num">Total</th>
                         <th>Bayar via</th>
@@ -1428,9 +1863,13 @@ export default function FigmaLaporan() {
                             </td>
                             <td className="is-nowrap">
                               {d.nama_hari.slice(0, 3)}, {formatTanggalPendek(d.tanggal)}
+                              <small className="toko-small toko-block">{d.no_batch}</small>
                             </td>
                             <td>{d.nama_buyer}</td>
                             <td className="laporan-td-produk">{d.daftar_produk}</td>
+                            <td>
+                              <JenisPills po={d.barang_po} ready={d.barang_ready} />
+                            </td>
                             <td className="is-num">{d.total_barang}</td>
                             <td className="is-num is-nowrap">{rupiah(d.total_harga)}</td>
                             <td>{d.nama_metode}</td>
@@ -1445,7 +1884,7 @@ export default function FigmaLaporan() {
                     </tbody>
                     <tfoot>
                       <tr>
-                        <td colSpan={4}>Total</td>
+                        <td colSpan={5}>Total</td>
                         <td className="is-num">{angka(detail.reduce((a, d) => a + (Number(d.total_barang) || 0), 0))}</td>
                         <td className="is-num is-nowrap">
                           {rupiah(detail.reduce((a, d) => a + (Number(d.total_harga) || 0), 0))}

@@ -9,9 +9,11 @@
 --   * TIDAK menambah tanggal_pesanan lagi (sudah ada di laporan_penjualan.sql).
 --
 -- Yang ditambahkan di sini:
---   1. produk.stok_awal  : kuota slot per produk (sebelumnya hanya di browser)
+--   1. produk.stok_awal  : kuota stok per produk (sebelumnya hanya di browser)
 --   2. pesanan.kode_pesanan : kode GCZ yang dipegang buyer, unik, terisi otomatis
 --   3. Index tambahan untuk laporan per batch & per buyer
+--   5. Jenis stok Pre-Order / Ready Stock (produk & detail_pesanan)
+--   6. Nomor HP buyer yang sebelumnya hanya tersimpan di catatan pesanan
 --
 -- Prasyarat: band_member.sql. Aman dijalankan berulang.
 -- =============================================================================
@@ -107,3 +109,108 @@ $$;
 -- PostgreSQL tidak membuat index otomatis untuk foreign key.
 CREATE INDEX IF NOT EXISTS idx_pesanan_batch ON pesanan (batch_id);
 CREATE INDEX IF NOT EXISTS idx_pesanan_buyer ON pesanan (buyer_id);
+
+
+-- -----------------------------------------------------------------------------
+-- 5. JENIS STOK: PRE-ORDER atau READY STOCK
+-- -----------------------------------------------------------------------------
+-- Sebelumnya status "Ready Stock / Pre-Order" hanya tersimpan di katalog browser
+-- (localStorage), sehingga laporan tidak bisa menghitungnya.
+--   produk.jenis_stok         : jenis bawaan produk saat ini (bisa diubah admin)
+--   detail_pesanan.jenis_stok : jenis SAAT BARANG DIBELI. Disimpan per baris
+--                               pesanan supaya laporan lama tidak ikut berubah
+--                               ketika admin mengganti status produk.
+-- Nilai: 'PO' (Pre-Order) atau 'READY' (Ready Stock).
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM information_schema.columns
+                 WHERE table_schema = 'public' AND table_name = 'produk' AND column_name = 'jenis_stok') THEN
+    ALTER TABLE produk ADD COLUMN jenis_stok VARCHAR(5) NOT NULL DEFAULT 'PO';
+    -- Isi awal mengikuti status kartu di katalog bawaan toko (figmaCatalog.js).
+    -- Hanya dijalankan sekali saat kolom dibuat, supaya pilihan admin tidak tertimpa.
+    UPDATE produk SET jenis_stok = 'READY'
+    WHERE nama_barang IN (
+      'MINWOOK - Photocard Album Ver. A (ETERNAL...)',
+      'YEOJUN - Photocard Album Ver. A (ETERNA...)',
+      'SEUNGHO - Photocard Album Ver. B (DUSK)',
+      'KYOUNGBAE - POB Weverse Special Pink',
+      'JISOO - Photocard Album Ver. A (BORN PINK)',
+      'JENNIE - Photocard Album Ver. A (BORN PINK)',
+      'LISA - Photocard Album Ver. B (BORN PINK)',
+      'JIWOO - Photocard Album Ver. A (The Chase)',
+      'YUHA - Photocard Album Ver. A (The Chase)',
+      'STELLA - Photocard Album Ver. A (The Chase)',
+      'A-NA - Photocard Album Ver. B (The Chase)',
+      'IAN - Photocard Album Ver. B (The Chase)'
+    );
+  END IF;
+
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'produk_jenis_stok_cek') THEN
+    ALTER TABLE produk ADD CONSTRAINT produk_jenis_stok_cek CHECK (jenis_stok IN ('PO', 'READY'));
+  END IF;
+END $$;
+
+ALTER TABLE detail_pesanan ADD COLUMN IF NOT EXISTS jenis_stok VARCHAR(5);
+
+-- Barang yang sudah terjual: ambil jenis produknya saat ini
+UPDATE detail_pesanan d
+SET    jenis_stok = p.jenis_stok
+FROM   produk p
+WHERE  p.product_id = d.product_id
+  AND  d.jenis_stok IS NULL;
+UPDATE detail_pesanan SET jenis_stok = 'PO' WHERE jenis_stok IS NULL;
+
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'detail_pesanan_jenis_stok_cek') THEN
+    ALTER TABLE detail_pesanan
+      ADD CONSTRAINT detail_pesanan_jenis_stok_cek CHECK (jenis_stok IN ('PO', 'READY'));
+  END IF;
+END $$;
+
+-- Pesanan baru tanpa jenis_stok (mis. dari aplikasi versi lama) otomatis
+-- memakai jenis bawaan produknya. Trigger BEFORE berjalan sebelum NOT NULL dicek.
+CREATE OR REPLACE FUNCTION fn_detail_isi_jenis_stok()
+RETURNS TRIGGER
+LANGUAGE plpgsql AS $$
+BEGIN
+  IF NEW.jenis_stok IS NULL THEN
+    SELECT p.jenis_stok INTO NEW.jenis_stok FROM produk p WHERE p.product_id = NEW.product_id;
+    NEW.jenis_stok := COALESCE(NEW.jenis_stok, 'PO');
+  END IF;
+  NEW.jenis_stok := UPPER(NEW.jenis_stok);
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_detail_isi_jenis_stok ON detail_pesanan;
+CREATE TRIGGER trg_detail_isi_jenis_stok
+BEFORE INSERT OR UPDATE OF jenis_stok, product_id ON detail_pesanan
+FOR EACH ROW
+EXECUTE FUNCTION fn_detail_isi_jenis_stok();
+
+ALTER TABLE detail_pesanan ALTER COLUMN jenis_stok SET NOT NULL;
+
+
+-- -----------------------------------------------------------------------------
+-- 6. NOMOR HP BUYER DARI CHECKOUT WEBSITE
+-- -----------------------------------------------------------------------------
+-- Checkout lama hanya menulis nomor HP ke pesanan.notes ("HP: 08xx | ..."),
+-- sehingga buyer.no_hp kosong dan tidak tampil di admin. Isi dari pesanan
+-- terbaru buyer tersebut. Hanya mengisi yang masih kosong.
+UPDATE buyer b
+SET    no_hp = x.hp
+FROM (
+  SELECT DISTINCT ON (p.buyer_id)
+         p.buyer_id,
+         NULLIF(TRIM(SUBSTRING(p.notes FROM 'HP:\s*([^|]+)')), '') AS hp
+  FROM pesanan p
+  WHERE p.notes ~ 'HP:\s*[^|\s]'
+  ORDER BY p.buyer_id, p.tanggal_pesanan DESC NULLS LAST, p.order_id DESC
+) x
+WHERE x.buyer_id = b.buyer_id
+  AND (b.no_hp IS NULL OR TRIM(b.no_hp) = '')
+  AND x.hp IS NOT NULL;
+
+CREATE INDEX IF NOT EXISTS idx_buyer_no_hp ON buyer (no_hp);
+CREATE INDEX IF NOT EXISTS idx_buyer_email ON buyer (LOWER(email));
