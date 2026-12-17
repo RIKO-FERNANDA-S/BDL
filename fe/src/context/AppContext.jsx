@@ -1,7 +1,19 @@
-import { createContext, useContext, useState, useEffect, useCallback } from 'react'
+import { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react'
 import { tampilanBawaan } from '../data/figmaCatalog'
 import {
   API_BASE_URL,
+  getToken,
+  setToken,
+  aturSaatSesiBerakhir,
+  authDaftar,
+  authMasuk,
+  authCekEmail,
+  authSaya,
+  authKeluar,
+  authLupaPassword,
+  authResetPassword,
+  fetchPesananSaya,
+  klaimPesananLama,
   checkHealth,
   fetchProdukAndBatches,
   fetchProducts,
@@ -29,39 +41,59 @@ import {
   deleteBand,
 } from '../services/api'
 
+// Profil akun yang sedang login (cadangan tampilan). Data akun & password ada di
+// database; browser hanya menyimpan token login (lihat services/api.js).
 const SESSION_KEY = 'closerz_user_session'
+// Dulu akun & riwayat pesanan disimpan di browser. Data lama ini dipindahkan ke
+// database saat pemiliknya login (lihat pindahkanDataLama), lalu dihapus dari browser.
 const REGISTERED_USERS_KEY = 'closerz_registered_users'
 const ORDERS_STORAGE_KEY = 'closerz_user_orders'
 const THEME_STORAGE_KEY = 'closerz_theme'
 const ACTIVE_BATCH_STORAGE_KEY = 'closerz_active_batch'
 
-export const ADMIN_CREDENTIALS = {
-  email: 'admin@closerz.com',
-  password: 'admin412504',
-  role: 'admin',
-  name: 'Admin Closerz',
+const bacaJsonLokal = (key, cadangan) => {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(key) || 'null')
+    return parsed ?? cadangan
+  } catch {
+    return cadangan
+  }
 }
 
-const getInitialRegisteredUsers = () => {
+const tulisJsonLokal = (key, nilai) => {
   try {
-    const saved = localStorage.getItem(REGISTERED_USERS_KEY)
-    if (saved) {
-      const parsed = JSON.parse(saved)
-      if (Array.isArray(parsed)) return parsed
-    }
+    if (nilai === null || (Array.isArray(nilai) && nilai.length === 0)) localStorage.removeItem(key)
+    else localStorage.setItem(key, JSON.stringify(nilai))
   } catch { }
-  return []
 }
 
-const getInitialOrders = () => {
-  try {
-    const saved = localStorage.getItem(ORDERS_STORAGE_KEY)
-    if (saved) {
-      const parsed = JSON.parse(saved)
-      if (Array.isArray(parsed)) return parsed
-    }
-  } catch { }
-  return []
+// Akun dari server → bentuk user yang dipakai halaman website
+const userDariAkun = (akun) =>
+  akun ? { akunId: akun.akun_id, email: akun.email, name: akun.nama, role: akun.peran } : null
+
+// Baris GET /api/akun/pesanan → bentuk riwayat pesanan di menu profil
+const pesananDariDb = (row) => {
+  const items = Array.isArray(row.items) ? row.items : []
+  const jenis = new Set(items.map((it) => it.jenis_stok))
+  const ongkir = Number(row.ongkir || 0)
+  const grandTotal = Number(row.total_harga || 0) + ongkir
+  const dp = row.skema_bayar === 'DP50'
+  return {
+    id: row.kode_pesanan || `#${row.order_id}`,
+    orderId: row.order_id,
+    createdAt: row.tanggal_pesanan,
+    items: items.map((it) => ({
+      name: String(it.nama_barang || '').split(' - ')[0],
+      group: it.nama_band || '-',
+      qty: it.jumlah,
+    })),
+    checkoutTypeLabel:
+      jenis.has('PO') && jenis.has('READY') ? 'Ready Stock & Pre-Order' : jenis.has('PO') ? 'Pre-Order' : 'Ready Stock',
+    paymentOption: dp ? 'dp50' : 'full',
+    grandTotal,
+    toPayNow: dp ? Math.round(grandTotal / 2) : grandTotal,
+    statusPayment: row.status_payment,
+  }
 }
 
 const getInitialActiveBatch = () => {
@@ -150,43 +182,160 @@ const grupDariDb = (row) => ({
 const AppCtx = createContext(null)
 
 export function AppProvider({ children }) {
-  const [user, setUser] = useState(() => {
+  // Akun yang sedang login. Profil disimpan sebagai cadangan tampilan; keabsahannya
+  // dicek ke server (GET /api/auth/saya) setiap kali aplikasi dibuka.
+  const [user, setUser] = useState(() => (getToken() ? bacaJsonLokal(SESSION_KEY, null) : null))
+  const [userOrders, setUserOrders] = useState([])
+  const peranRef = useRef(user?.role || null)
+  peranRef.current = user?.role || null
+
+  const simpanUser = useCallback((u) => {
+    tulisJsonLokal(SESSION_KEY, u)
+    setUser(u)
+  }, [])
+
+  const hapusSesiLokal = useCallback(() => {
+    setToken('')
+    tulisJsonLokal(SESSION_KEY, null)
+    setUser(null)
+    setUserOrders([])
+    setCart([])
+  }, [])
+
+  const refreshUserOrders = useCallback(async () => {
+    if (!getToken()) return setUserOrders([])
     try {
-      const saved = localStorage.getItem(SESSION_KEY)
-      if (saved) return JSON.parse(saved)
-    } catch {
-      const raw = localStorage.getItem(SESSION_KEY)
-      return raw ? { email: raw, name: raw.split('@')[0] } : null
+      const res = await fetchPesananSaya()
+      setUserOrders(Array.isArray(res?.orders) ? res.orders.map(pesananDariDb) : [])
+    } catch { }
+  }, [])
+
+  // Riwayat pesanan lama (dulu di browser) milik email ini dipindahkan ke akunnya
+  const pindahkanDataLama = useCallback(async (email) => {
+    const lama = bacaJsonLokal(ORDERS_STORAGE_KEY, [])
+    if (Array.isArray(lama) && lama.length > 0) {
+      const milik = lama.filter((o) => (o.userEmail || '').toLowerCase() === email && o.backendOrderId)
+      if (milik.length > 0) {
+        try {
+          await klaimPesananLama(milik.map((o) => ({ order_id: o.backendOrderId, kode_pesanan: o.id })))
+        } catch {
+          return
+        }
+      }
+      tulisJsonLokal(ORDERS_STORAGE_KEY, lama.filter((o) => (o.userEmail || '').toLowerCase() !== email))
     }
-    return null
-  })
+    const akunLama = bacaJsonLokal(REGISTERED_USERS_KEY, [])
+    if (Array.isArray(akunLama) && akunLama.length > 0) {
+      tulisJsonLokal(REGISTERED_USERS_KEY, akunLama.filter((u) => (u.email || '').toLowerCase() !== email))
+    }
+  }, [])
 
-  // Daftar akun yang sudah pernah sign up
-  const [registeredUsers, setRegisteredUsers] = useState(getInitialRegisteredUsers)
+  const mulaiSesi = useCallback(
+    async ({ token, akun }) => {
+      setToken(token)
+      const u = userDariAkun(akun)
+      simpanUser(u)
+      if (u.role !== 'admin') {
+        await pindahkanDataLama(u.email)
+        refreshUserOrders()
+      }
+      return u
+    },
+    [simpanUser, pindahkanDataLama, refreshUserOrders]
+  )
 
-  const register = (userData) => {
-    const email = (typeof userData === 'string' ? userData : userData.email || '').trim().toLowerCase()
-    if (!email) return false
-    const name = (userData && userData.name) || email.split('@')[0]
-    const password = (userData && userData.password) || ''
-    const newUser = { email, name, password, registeredAt: new Date().toISOString() }
+  // Sesi kedaluwarsa / dicabut (mis. setelah reset password) → keluar otomatis
+  useEffect(() => {
+    aturSaatSesiBerakhir(() => hapusSesiLokal())
+    return () => aturSaatSesiBerakhir(null)
+  }, [hapusSesiLokal])
 
-    setRegisteredUsers((prev) => {
-      const filtered = prev.filter((u) => u.email.toLowerCase() !== email)
-      const updated = [...filtered, newUser]
-      try {
-        localStorage.setItem(REGISTERED_USERS_KEY, JSON.stringify(updated))
-      } catch { }
-      return updated
-    })
-    return newUser
+  useEffect(() => {
+    if (!getToken()) return
+    authSaya()
+      .then((res) => {
+        const u = userDariAkun(res?.akun)
+        simpanUser(u)
+        if (u?.role !== 'admin') refreshUserOrders()
+      })
+      .catch((err) => {
+        if (err?.status === 401) hapusSesiLokal()
+      })
+  }, [simpanUser, refreshUserOrders, hapusSesiLokal])
+
+  // Daftar akun pembeli baru. Hasil: { ok, message }
+  const register = async ({ email, password, name }) => {
+    try {
+      await authDaftar({ email: (email || '').trim().toLowerCase(), password, nama: name, tanpaSesi: true })
+      return { ok: true }
+    } catch (err) {
+      return { ok: false, message: err.message }
+    }
   }
 
-  const isEmailRegistered = (email) => {
+  // Login pembeli atau admin. Hasil: { ok, user, message }
+  const login = async ({ email, password }) => {
+    const cleanEmail = (email || '').trim().toLowerCase()
+    try {
+      const res = await authMasuk({ email: cleanEmail, password })
+      return { ok: true, user: await mulaiSesi(res) }
+    } catch (err) {
+      // Akun lama yang masih tersimpan di browser ini → dipindahkan ke database sekali
+      if (err?.status === 401) {
+        const lama = bacaJsonLokal(REGISTERED_USERS_KEY, [])
+        const cocok = Array.isArray(lama) && lama.find((u) => (u.email || '').toLowerCase() === cleanEmail)
+        if (cocok && cocok.password && cocok.password === password) {
+          try {
+            const daftar = await authDaftar({ email: cleanEmail, password, nama: cocok.name })
+            if (daftar?.token) return { ok: true, user: await mulaiSesi(daftar), migrated: true }
+          } catch (e2) {
+            if (e2?.status === 400) {
+              return {
+                ok: false,
+                message: `Akun Anda dari versi lama website. ${e2.message}, jadi silakan Sign Up ulang dengan email yang sama.`,
+              }
+            }
+          }
+        }
+      }
+      return { ok: false, message: err.message }
+    }
+  }
+
+  const logout = async () => {
+    try {
+      if (getToken()) await authKeluar()
+    } catch { }
+    hapusSesiLokal()
+  }
+
+  // true / false, atau null bila server tidak bisa dicek
+  const isEmailRegistered = async (email) => {
     if (!email) return false
-    const cleanEmail = email.trim().toLowerCase()
-    if (cleanEmail === ADMIN_CREDENTIALS.email) return true
-    return registeredUsers.some((u) => u.email.toLowerCase() === cleanEmail)
+    try {
+      const res = await authCekEmail(email.trim().toLowerCase())
+      return Boolean(res?.terdaftar)
+    } catch {
+      return null
+    }
+  }
+
+  const lupaPassword = async (email) => {
+    try {
+      const res = await authLupaPassword((email || '').trim().toLowerCase())
+      return { ok: true, message: res?.message }
+    } catch (err) {
+      return { ok: false, message: err.message }
+    }
+  }
+
+  const resetPassword = async ({ token, password }) => {
+    try {
+      const res = await authResetPassword({ token, password })
+      return { ok: true, message: res?.message, email: res?.email }
+    } catch (err) {
+      return { ok: false, message: err.message }
+    }
   }
 
   // Katalog website & grup K-Pop: dibaca dari database (GET /api/katalog)
@@ -214,7 +363,6 @@ export function AppProvider({ children }) {
 
   // Cart & Orders
   const [cart, setCart] = useState([])
-  const [orders, setOrders] = useState(getInitialOrders)
   const [toast, setToast] = useState(null)
 
   // Theme State ('dark' | 'light')
@@ -253,12 +401,14 @@ export function AppProvider({ children }) {
 
   const refreshBackendData = useCallback(async () => {
     try {
+      // Daftar produk, pesanan, dan buyer hanya boleh dibaca admin
+      const admin = peranRef.current === 'admin'
       const [healthRes, produkRes, semuaProduk, semuaPesanan, semuaBuyer] = await Promise.all([
         checkHealth(),
         fetchProdukAndBatches(),
-        ambilSemua(fetchProducts, 'products'),
-        ambilSemua(fetchOrders, 'orders'),
-        ambilSemua(fetchBuyers, 'buyers'),
+        admin ? ambilSemua(fetchProducts, 'products') : [],
+        admin ? ambilSemua(fetchOrders, 'orders') : [],
+        admin ? ambilSemua(fetchBuyers, 'buyers') : [],
       ])
       setDbInfo({
         mode: healthRes?.mode || null,
@@ -306,14 +456,7 @@ export function AppProvider({ children }) {
 
   useEffect(() => {
     refreshBackendData()
-  }, [refreshBackendData])
-
-  // Sync orders to localStorage
-  useEffect(() => {
-    try {
-      localStorage.setItem(ORDERS_STORAGE_KEY, JSON.stringify(orders))
-    } catch { }
-  }, [orders])
+  }, [refreshBackendData, user?.role])
 
   const addOrder = async (orderData) => {
     const newOrder = {
@@ -340,14 +483,6 @@ export function AppProvider({ children }) {
     try {
       // Pesanan masuk ke batch yang sedang aktif di website (0 → server memilih batch aktif)
       const activeBatchId = Number(orderData.batchId || activeBatch?.batch_id || 0)
-      const noteParts = [
-        `Kode: ${newOrder.id}`,
-        newOrder.phone ? `HP: ${newOrder.phone}` : '',
-        newOrder.address ? `Alamat: ${newOrder.address}` : '',
-        `Skema: ${newOrder.paymentOption === 'dp50' ? 'DP 50%' : 'Full'}`,
-        newOrder.notes ? `Catatan: ${newOrder.notes}` : '',
-      ].filter(Boolean)
-
       const res = await createOrder({
         kode_pesanan: newOrder.id, // kode GCZ yang dipegang buyer, disimpan di pesanan.kode_pesanan
         nama_buyer: newOrder.recipientName || user?.name || user?.email || 'Guest',
@@ -356,7 +491,11 @@ export function AppProvider({ children }) {
         email: user?.email || orderData.email || null,
         batch_id: activeBatchId,
         metode_id: orderData.metodeId ?? null,
-        notes: noteParts.join(' | '),
+        // Data pengiriman punya kolom sendiri di tabel pesanan (sql/pengiriman_pesanan.sql)
+        alamat_kirim: newOrder.address || null,
+        ongkir: Math.round(newOrder.shippingFee || 0),
+        skema_bayar: newOrder.paymentOption === 'dp50' ? 'DP50' : 'LUNAS',
+        notes: newOrder.notes || null,
         items: (orderData.items || []).map((item) => ({
           // product_id → server memakai harga & cek sisa stok dari database
           product_id: Number(item.backendProductId || item.id) || 0,
@@ -375,42 +514,26 @@ export function AppProvider({ children }) {
       setApiError(null)
       refreshBackendData()
     } catch (err) {
-      // Ditolak server (mis. stok Ready sudah habis) → pesanan tidak dibuat
+      refreshKatalog()
+      // Ditolak server (mis. stok Ready sudah habis) atau server tidak terjangkau → pesanan tidak dibuat
       if (err?.status >= 400 && err?.status < 500) {
-        refreshKatalog()
         return { rejected: true, message: err.message }
       }
-      newOrder.backendSynced = false
-      newOrder.backendSyncError = err?.message || 'Backend offline'
+      return {
+        rejected: true,
+        offline: true,
+        message: 'Server GO Closerz tidak bisa dihubungi, pesanan belum tersimpan. Coba lagi beberapa saat lagi.',
+      }
     }
-    // Sisa stok terbaru dari database
+    // Sisa stok & riwayat pesanan terbaru dari database
     refreshKatalog()
-
-    setOrders((prev) => [newOrder, ...prev])
+    refreshUserOrders()
     return newOrder
   }
-
-  // Riwayat pesanan khusus untuk user yang sedang aktif login
-  const userOrders = user?.email
-    ? orders.filter((o) => (o.userEmail || '').toLowerCase() === user.email.toLowerCase())
-    : []
 
   const showToast = (msg) => {
     setToast(msg)
     setTimeout(() => setToast(null), 3000)
-  }
-
-  const login = (userData) => {
-    const u = typeof userData === 'string' ? { email: userData, name: userData.split('@')[0] } : userData
-    localStorage.setItem(SESSION_KEY, JSON.stringify(u))
-    setUser(u)
-  }
-
-  const logout = () => {
-    localStorage.removeItem(SESSION_KEY)
-    sessionStorage.removeItem('closerz_admin_logged_in')
-    setUser(null)
-    setCart([])
   }
 
   // Sisa stok dari database. Pre-Order selalu bisa dipesan (tidak dibatasi stok).
@@ -730,7 +853,8 @@ export function AppProvider({ children }) {
         logout,
         register,
         isEmailRegistered,
-        registeredUsers,
+        lupaPassword,
+        resetPassword,
         theme,
         setTheme,
         toggleTheme,
@@ -757,9 +881,8 @@ export function AppProvider({ children }) {
         reorderCards,
         deleteCard,
         setProdukTampil,
-        ADMIN_CREDENTIALS,
-        orders,
         userOrders,
+        refreshUserOrders,
         addOrder,
         // Backend API sync state & actions
         apiBaseUrl: API_BASE_URL,

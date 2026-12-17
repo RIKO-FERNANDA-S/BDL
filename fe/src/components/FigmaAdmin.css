@@ -1749,31 +1749,6 @@
   line-height: 1.55;
 }
 
-.admin-gate-credentials {
-  background-color: #110b17;
-  border: 1px solid #2d2036;
-  border-radius: 8px;
-  padding: 12px 14px;
-  margin-bottom: 20px;
-  text-align: left;
-}
-
-.cred-label {
-  font-size: 11px;
-  color: #9ca6bd;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  margin-bottom: 4px;
-}
-
-.cred-val {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 13.5px;
-  color: #7dc8ff;
-  font-weight: 600;
-}
-
 .admin-gate-actions {
   display: flex;
   gap: 10px;
@@ -2630,20 +2605,14 @@
 }
 
 [data-theme='light'] .photo-preview-box,
-[data-theme='light'] .group-chip-item,
-[data-theme='light'] .admin-gate-credentials {
+[data-theme='light'] .group-chip-item {
   background-color: #f8f9fc;
   border-color: #cbd5e1;
 }
 
 [data-theme='light'] .photo-preview-title,
-[data-theme='light'] .group-chip-item .chip-name,
-[data-theme='light'] .cred-val {
+[data-theme='light'] .group-chip-item .chip-name {
   color: #120e24;
-}
-
-[data-theme='light'] .cred-val {
-  color: #2b1e79;
 }
 
 [data-theme='light'] .chip-badge-default,

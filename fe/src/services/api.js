@@ -1,17 +1,45 @@
 const RAW_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000'
 export const API_BASE_URL = RAW_BASE.replace(/\/+$/, '')
 
+// Token login (akun pembeli/admin). Hanya token yang disimpan di browser;
+// data akun dan password ada di database (lihat be/sql/akun.sql).
+const TOKEN_KEY = 'closerz_auth_token'
+let onSesiBerakhir = null
+
+export function getToken() {
+  try {
+    return localStorage.getItem(TOKEN_KEY) || ''
+  } catch {
+    return ''
+  }
+}
+
+export function setToken(token) {
+  try {
+    if (token) localStorage.setItem(TOKEN_KEY, token)
+    else localStorage.removeItem(TOKEN_KEY)
+  } catch { }
+}
+
+// Dipanggil bila server menjawab 401 untuk permintaan yang membawa token (sesi kedaluwarsa)
+export function aturSaatSesiBerakhir(fn) {
+  onSesiBerakhir = fn
+}
+
 async function request(endpoint, options = {}) {
   const controller = new AbortController()
   const timeoutId = setTimeout(() => controller.abort(), options.timeoutMs ?? 8000)
+  const token = getToken()
 
   try {
+    const { headers, timeoutMs, ...rest } = options
     const res = await fetch(`${API_BASE_URL}${endpoint}`, {
+      ...rest,
       headers: {
         'Content-Type': 'application/json',
-        ...(options.headers || {}),
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...(headers || {}),
       },
-      ...options,
       signal: controller.signal,
     })
 
@@ -24,6 +52,9 @@ async function request(endpoint, options = {}) {
     }
 
     if (!res.ok) {
+      if (res.status === 401 && token && !endpoint.startsWith('/api/auth/') && onSesiBerakhir) {
+        onSesiBerakhir()
+      }
       // status dibawa supaya pemanggil bisa membedakan "ditolak server" dari "server mati"
       throw Object.assign(new Error(data?.error || `HTTP ${res.status}`), { status: res.status })
     }
@@ -38,6 +69,20 @@ async function request(endpoint, options = {}) {
     clearTimeout(timeoutId)
   }
 }
+
+// ── AKUN (login, daftar, lupa password, riwayat pesanan) ─────────────────────
+const post = (endpoint, body, extra = {}) => request(endpoint, { method: 'POST', body: JSON.stringify(body), ...extra })
+
+export const authDaftar = ({ email, password, nama, tanpaSesi = false }) =>
+  post('/api/auth/daftar', { email, password, nama, tanpa_sesi: tanpaSesi })
+export const authMasuk = ({ email, password }) => post('/api/auth/masuk', { email, password })
+export const authCekEmail = (email) => post('/api/auth/cek-email', { email })
+export const authSaya = () => request('/api/auth/saya', { method: 'GET' })
+export const authKeluar = () => post('/api/auth/keluar', {})
+export const authLupaPassword = (email) => post('/api/auth/lupa-password', { email }, { timeoutMs: 20000 })
+export const authResetPassword = ({ token, password }) => post('/api/auth/reset-password', { token, password })
+export const fetchPesananSaya = () => request('/api/akun/pesanan', { method: 'GET', timeoutMs: 15000 })
+export const klaimPesananLama = (pesanan) => post('/api/akun/klaim-pesanan', { pesanan })
 
 export async function checkHealth() {
   return request('/health', { method: 'GET' })

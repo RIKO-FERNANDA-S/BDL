@@ -52,6 +52,19 @@ PORT=8000
 
 `SUPABASE_POOLER_HOST` dipakai otomatis oleh `be/db.js` bila jaringan tidak mendukung IPv6.
 
+Untuk fitur **lupa password**, isi juga pengirim email dan alamat website (penjelasan lengkap ada di `be/.env.example`):
+
+```env
+APP_URL="http://localhost:5173"          # di server online: alamat Vercel
+SMTP_HOST="smtp.gmail.com"
+SMTP_PORT=465
+SMTP_USER="email-pengirim@gmail.com"
+SMTP_PASS="app-password-gmail"           # App Password, bukan password Gmail biasa
+EMAIL_FROM="GO Closerz <email-pengirim@gmail.com>"
+```
+
+Selama `SMTP_USER`/`SMTP_PASS` kosong, website tetap berjalan; hanya tombol lupa password yang menampilkan pesan "belum diaktifkan".
+
 Jalankan:
 
 ```powershell
@@ -67,7 +80,8 @@ Cek di browser: `http://localhost:8000/health` harus menampilkan `"status": "ok"
 
   ```powershell
   npm run seed        # 8 tabel dasar + data awal (be/supabase_schema.sql)
-  npm run sql:setup   # band & member, kolom tambahan, view, function, trigger, katalog website
+  npm run sql:setup   # band & member, kolom tambahan, view, function, trigger, katalog website, akun
+  npm run buat-admin -- email-admin@contoh.com "Nama Admin"   # password diketik saat diminta
   ```
 
   Opsional, data contoh untuk laporan:
@@ -113,6 +127,7 @@ Frontend otomatis ter-deploy ulang setiap kali ada push ke repository.
 - `fe/vite.config.js` otomatis memakai alamat dasar `/` di Vercel dan saat `npm run dev`. Untuk build di luar Vercel, alamat dasarnya `/BDL/` (peninggalan GitHub Pages), kecuali `VITE_BASE_PATH` diisi, mis. `VITE_BASE_PATH=/`.
 - `fe/public/404.html` dan skrip kecil di `fe/index.html` adalah pengalih alamat untuk hosting statis seperti GitHub Pages. Di Vercel tidak berpengaruh, tetapi tetap disimpan.
 - **Environment Variable** di Vercel: `VITE_API_BASE_URL` = alamat backend yang bisa diakses dari internet. Bila tidak diisi, website memanggil `http://localhost:8000`, yang hanya berfungsi di laptop yang sedang menjalankan backend.
+- **Server backend online** perlu Node.js 20 ke atas, isi `.env` yang sama seperti di laptop (termasuk `APP_URL` = alamat Vercel dan pengaturan SMTP), dan versi `server.js` terbaru. Jalankan `npm run sql:akun` sekali bila database belum punya tabel akun.
 
 ---
 
@@ -120,11 +135,20 @@ Frontend otomatis ter-deploy ulang setiap kali ada push ke repository.
 
 ### Pembeli
 1. Buka halaman utama `/`. Katalog, harga, sisa stok, dan filter grup K-Pop dibaca dari database.
-2. Daftar / login, tambahkan kartu ke keranjang, lalu checkout.
+2. Daftar (password minimal 8 karakter) / login, tambahkan kartu ke keranjang, lalu checkout.
 3. Saat checkout, server mengambil harga dari database, mengecek sisa stok Ready Stock, dan menyimpan pesanan ke batch yang sedang aktif. Bila stok tidak cukup, pesanan ditolak.
+4. Riwayat pesanan ada di menu profil, dibaca dari database sehingga sama di HP maupun laptop.
+5. Lupa password: klik **FORGOT PASSWORD** di halaman login, isi email, lalu buka link reset di email (berlaku 30 menit, sekali pakai).
 
 ### Admin
-Login di `/login` dengan **admin@closerz.com** / **admin412504**, lalu buka `/admin`.
+Login di `/login` dengan akun admin, lalu buka `/admin`. Akun admin tersimpan di tabel `akun` (peran `admin`) dan dibuat atau diganti password-nya dengan:
+
+```powershell
+cd be
+npm run buat-admin -- email-admin@contoh.com "Nama Admin"
+```
+
+Password tidak ditulis di kode maupun README. Semua endpoint admin di backend hanya bisa dipanggil setelah login sebagai admin.
 
 | Menu | Fungsi |
 |---|---|
@@ -135,14 +159,18 @@ Login di `/login` dengan **admin@closerz.com** / **admin412504**, lalu buka `/ad
 | Laporan Penjualan | Laporan per hari, bulan, tahun, rentang bebas, atau per batch. Bisa diunduh sebagai PDF dan Excel sesuai periode yang dipilih |
 | Laporan Toko | Sisa stok, rekap batch, tagihan belum lunas, buyer teratas. Bisa diunduh sebagai PDF dan Excel |
 
-### Data yang masih disimpan di browser
-Akun pembeli (daftar/login) dan riwayat pesanan per akun masih memakai `localStorage`. Data lain (katalog, stok, grup, pesanan, buyer, batch, laporan) sudah di database.
+### Data yang disimpan di browser
+Hanya token login, profil singkat untuk tampilan, tema terang/gelap, dan cadangan batch aktif. Akun, password (dalam bentuk hash), riwayat pesanan, katalog, dan semua data toko ada di database.
+
+Akun dan riwayat pesanan dari versi lama website (yang dulu tersimpan di browser) dipindahkan otomatis ke database saat pemiliknya login di browser yang sama.
 
 ---
 
 ## 7. Database
 
-### Tabel (10) dan relasi
+### Tabel (13) dan relasi
+
+Diagram ERD lengkap (kolom, PK/FK, aturan hapus, view): [docs/ERD.md](docs/ERD.md), versi gambar [docs/erd.png](docs/erd.png).
 
 | Tabel | Isi | Relasi (foreign key) |
 |---|---|---|
@@ -154,8 +182,11 @@ Akun pembeli (daftar/login) dan riwayat pesanan per akun masih memakai `localSto
 | `batch` | Batch pre-order (masa PO, resi, batch aktif) | `region_id` → `region`, `status_id` → `status_barang` |
 | `produk` | Photocard: harga, stok awal, jenis stok, tampil di katalog | `band_id` → `band`, `member_id` → `member` |
 | `buyer` | Pembeli | |
-| `pesanan` | Nota pesanan (kode `GCZ-xxxx`, status bayar) | `buyer_id` → `buyer`, `batch_id` → `batch`, `metode_id` → `metode_payment` |
+| `pesanan` | Nota pesanan (kode `GCZ-xxxx`, status bayar, HP & alamat kirim, ongkir, skema DP50/LUNAS, catatan) | `buyer_id` → `buyer`, `batch_id` → `batch`, `metode_id` → `metode_payment`, `akun_id` → `akun` |
 | `detail_pesanan` | Isi nota | `order_id` → `pesanan` (ON DELETE CASCADE), `product_id` → `produk` |
+| `akun` | Akun login pembeli & admin (email unik, hash password, peran) | `buyer_id` → `buyer` |
+| `sesi_akun` | Sesi login (hanya hash token) | `akun_id` → `akun` (ON DELETE CASCADE) |
+| `reset_password` | Token link lupa password (sekali pakai, 30 menit) | `akun_id` → `akun` (ON DELETE CASCADE) |
 
 ### View, function, trigger
 
@@ -177,12 +208,19 @@ Akun pembeli (daftar/login) dan riwayat pesanan per akun masih memakai `localSto
 | `laporan_admin.sql` | View `v_laporan_stok`, `v_rekap_batch`, `v_piutang`, function `fn_laporan_buyer_teratas` |
 | `band_baru.sql` | Band BLACKPINK & Hearts2Hearts beserta member dan produknya |
 | `katalog_website.sql` | Kolom `produk.tampil_di_katalog` & `urutan_katalog`, view `v_katalog`, isi awal 19 kartu katalog |
+| `akun.sql` | Tabel `akun`, `sesi_akun`, `reset_password`, kolom `pesanan.akun_id` |
+| `pengiriman_pesanan.sql` | Kolom `pesanan.no_hp_kirim`, `alamat_kirim`, `ongkir`, `skema_bayar` (+CHECK). Memindahkan data lama yang dulu digabung di `notes` |
+| `keamanan_rls.sql` | Row Level Security di semua tabel, view `security_invoker`, mencabut akses role `anon`/`authenticated` Supabase. Jalankan paling akhir |
 | `dummy_*.sql` | Data contoh (stok awal, pesanan, buyer) |
 | `hapus_dummy_*.sql` | Menghapus data contoh |
 
 | Perintah (`be/`) | Menjalankan |
 |---|---|
-| `npm run sql:setup` | Semua file skema berurutan + `band_baru.sql` + `katalog_website.sql` |
+| `npm run sql:setup` | Semua file skema berurutan + `band_baru.sql` + `katalog_website.sql` + `akun.sql` + `pengiriman_pesanan.sql` + `keamanan_rls.sql` |
+| `npm run sql:akun` | Hanya `akun.sql` |
+| `npm run sql:pengiriman` | Hanya `pengiriman_pesanan.sql` |
+| `npm run sql:rls` | Hanya `keamanan_rls.sql`. Jalankan ulang setelah menjalankan file SQL lain satu per satu, karena view yang dibuat ulang kehilangan `security_invoker` |
+| `npm run buat-admin -- email "Nama"` | Membuat akun admin / mengganti password admin |
 | `npm run sql:laporan` | Hanya 4 file skema laporan |
 | `npm run sql:katalog` | Hanya `katalog_website.sql` |
 | `npm run sql:band-baru` | Hanya `band_baru.sql` |
@@ -200,4 +238,6 @@ Backend versi awal (PHP + MySQL: `be/*.php` dan `be/database.sql`) tetap disimpa
 - **Admin menampilkan "Database tidak terhubung":** pastikan backend berjalan di port 8000 dan `fe/.env` berisi `VITE_API_BASE_URL=http://localhost:8000`. Setelah mengubah `.env`, restart server terkait.
 - **Backend gagal terhubung ke database:** periksa password di `DATABASE_URL` (`be/.env`) dan koneksi internet.
 - **Website di Vercel tidak menampilkan katalog:** cek Environment Variable `VITE_API_BASE_URL` di Vercel, lalu redeploy.
+- **Tidak bisa masuk panel admin:** pastikan akun admin sudah dibuat dengan `npm run buat-admin` (lihat bagian 6). Sesi admin berlaku 12 jam, setelah itu login lagi.
+- **Lupa password menampilkan "belum diaktifkan":** isi `SMTP_USER`, `SMTP_PASS`, `EMAIL_FROM`, dan `APP_URL` di `.env` backend, lalu restart. Email tidak masuk? Cek folder Spam.
 - **Menghentikan server:** tekan `Ctrl + C` di masing-masing terminal.

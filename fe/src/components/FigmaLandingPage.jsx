@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
-import { useNavigate, useLocation } from 'react-router-dom'
+import { Link, useNavigate, useLocation } from 'react-router-dom'
 import { useApp } from '../context/AppContext'
 import FigmaCardFan from './FigmaCardFan'
 import ThemeToggle from './ThemeToggle'
@@ -116,10 +116,7 @@ export default function FigmaLandingPage() {
   const [openFaqIndex, setOpenFaqIndex] = useState(0)
 
   // Status Akun Admin
-  const isAdminUser =
-    user?.role === 'admin' ||
-    user?.email?.toLowerCase() === 'admin@closerz.com' ||
-    sessionStorage.getItem('closerz_admin_logged_in') === 'true'
+  const isAdminUser = user?.role === 'admin'
 
   // Scroll watcher
   useEffect(() => {
@@ -829,6 +826,9 @@ export default function FigmaLandingPage() {
             <p className="figma-footer-copy" data-node-id="1:167">
               © 2026 GO Closerz · All Rights Reserved.
             </p>
+            <Link to="/kredit" className="figma-footer-copy figma-footer-link">
+              Kredit foto &amp; lisensi
+            </Link>
           </div>
         </div>
       </footer>

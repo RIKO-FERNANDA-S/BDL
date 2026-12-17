@@ -7,7 +7,7 @@ import FigmaAuthDecorCards from './FigmaAuthDecorCards'
 
 export default function FigmaSignUp() {
   const navigate = useNavigate()
-  const { register } = useApp()
+  const { register, isEmailRegistered } = useApp()
 
   const [step, setStep] = useState(1)
   const [email, setEmail] = useState('')
@@ -15,7 +15,9 @@ export default function FigmaSignUp() {
   const [message, setMessage] = useState(null)
   const [isLoading, setIsLoading] = useState(false)
 
-  const handleNext = (e) => {
+  const PASSWORD_MIN = 8
+
+  const handleNext = async (e) => {
     e.preventDefault()
     const cleanEmail = email.trim().toLowerCase()
     if (!cleanEmail) {
@@ -23,26 +25,39 @@ export default function FigmaSignUp() {
       return
     }
 
+    // Step 1: cek email ke server dulu supaya pengguna tidak mengisi password sia-sia
     if (step === 1) {
+      setIsLoading(true)
+      const terdaftar = await isEmailRegistered(cleanEmail)
+      setIsLoading(false)
+      if (terdaftar) {
+        setMessage({ type: 'error', text: 'Email ini sudah terdaftar. Silakan login.' })
+        return
+      }
       setStep(2)
       setMessage(null)
       return
     }
 
-    // Step 2: Set password & register user (wajib diarahkan ke login, tidak auto-login ke beranda)
+    // Step 2: simpan akun ke database, lalu arahkan ke login (tidak auto-login ke beranda)
+    if (password.length < PASSWORD_MIN) {
+      setMessage({ type: 'error', text: `Password minimal ${PASSWORD_MIN} karakter.` })
+      return
+    }
     setIsLoading(true)
-    setTimeout(() => {
-      register({ email: cleanEmail, password })
-      setIsLoading(false)
-      // Redirect ke login dengan notifikasi bahwa akun berhasil dibuat
-      navigate('/login-figma', {
-        state: {
-          registeredEmail: cleanEmail,
-          fromSignUp: true,
-          notice: 'Akun Anda berhasil didaftarkan! Silakan login terlebih dahulu untuk mengakses beranda.',
-        },
-      })
-    }, 400)
+    const hasil = await register({ email: cleanEmail, password })
+    setIsLoading(false)
+    if (!hasil.ok) {
+      setMessage({ type: 'error', text: hasil.message || 'Gagal membuat akun. Coba lagi.' })
+      return
+    }
+    navigate('/login-figma', {
+      state: {
+        registeredEmail: cleanEmail,
+        fromSignUp: true,
+        notice: 'Akun Anda berhasil didaftarkan! Silakan login terlebih dahulu untuk mengakses beranda.',
+      },
+    })
   }
 
   return (
@@ -153,7 +168,8 @@ export default function FigmaSignUp() {
                 <input
                   type="password"
                   className="figma-pill-input"
-                  placeholder="Buat kata sandi aman"
+                  placeholder="Minimal 8 karakter"
+                  minLength={8}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   autoComplete="new-password"

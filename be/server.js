@@ -2,12 +2,19 @@ import 'dotenv/config'
 import express from 'express'
 import cors from 'cors'
 import { getPool, query, withTransaction, getConnectionInfo } from './db.js'
+import { bacaAkun, aturAkses, pasangRuteAkun } from './auth.js'
 
 const app = express()
 const PORT = Number(process.env.PORT || 8000)
 
 app.use(cors({ origin: '*' }))
 app.use(express.json({ limit: '10mb' }))
+
+// Akun & hak akses (lihat auth.js dan sql/akun.sql): token login dibaca dari header
+// Authorization. Katalog, checkout, dan login terbuka untuk umum; rute lain khusus admin.
+app.use(bacaAkun)
+app.use(aturAkses)
+pasangRuteAkun(app)
 
 function parsePagination(req, defaultLimit = 50, maxLimit = 200) {
   const limit = Math.min(maxLimit, Math.max(1, Number(req.query.limit) || defaultLimit))
@@ -887,6 +894,23 @@ app.delete('/api/buyers/:id', async (req, res) => {
 })
 
 // ── ORDERS CRUD (+ /orders.php & /pay_order.php compatibility) ──────────────
+// Data pengiriman pesanan (kolom no_hp_kirim, alamat_kirim, ongkir, skema_bayar; lihat
+// sql/pengiriman_pesanan.sql). undefined = tidak diisi, NaN/false = tidak valid.
+function parseOngkir(value) {
+  if (value === undefined || value === null || value === '') return undefined
+  const n = Number(value)
+  return Number.isFinite(n) && n >= 0 && n <= 10_000_000 ? Math.round(n) : NaN
+}
+function parseSkemaBayar(value) {
+  if (value === undefined || value === null || value === '') return undefined
+  const v = String(value).trim().toUpperCase()
+  if (v === 'DP50' || v === 'DP 50%' || v === 'DP') return 'DP50'
+  if (v === 'LUNAS' || v === 'FULL') return 'LUNAS'
+  return false
+}
+const teksOpsional = (value, maks) =>
+  value === undefined ? undefined : String(value ?? '').trim().slice(0, maks) || null
+
 app.get(['/api/orders', '/orders.php'], async (req, res) => {
   try {
     const { limit, offset, search } = parsePagination(req, 50, 200)
@@ -897,7 +921,7 @@ app.get(['/api/orders', '/orders.php'], async (req, res) => {
     if (search) {
       params.push(`%${search}%`)
       conditions.push(
-        `(b.nama_buyer ILIKE $${params.length} OR bt.no_batch ILIKE $${params.length} OR CAST(p.order_id AS TEXT) = $${params.length} OR COALESCE(p.notes, '') ILIKE $${params.length} OR p.kode_pesanan ILIKE $${params.length})`
+        `(b.nama_buyer ILIKE $${params.length} OR bt.no_batch ILIKE $${params.length} OR CAST(p.order_id AS TEXT) = $${params.length} OR COALESCE(p.notes, '') ILIKE $${params.length} OR COALESCE(p.alamat_kirim, '') ILIKE $${params.length} OR p.kode_pesanan ILIKE $${params.length})`
       )
     }
     if (statusFilter === 'PAID' || statusFilter === 'UNPAID') {
@@ -962,16 +986,25 @@ app.get(['/api/orders', '/orders.php'], async (req, res) => {
 
 app.post(['/api/orders', '/orders.php'], async (req, res) => {
   try {
-    let buyerId = Number(req.body?.buyer_id || 0)
+    // Checkout dari website (bukan admin) tidak boleh memilih buyer_id atau status bayar sendiri
+    const olehAdmin = req.akun?.peran === 'admin'
+    const akunPembeli = req.akun && !olehAdmin ? req.akun : null
+    let buyerId = olehAdmin ? Number(req.body?.buyer_id || 0) : Number(akunPembeli?.buyer_id || 0)
     const namaBuyer = String(req.body?.nama_buyer || '').trim()
     const noHp = req.body?.no_hp ? String(req.body.no_hp).trim() : null
-    const email = req.body?.email ? String(req.body.email).trim() : null
+    const emailBody = req.body?.email ? String(req.body.email).trim() : null
+    const email = akunPembeli ? akunPembeli.email : emailBody
     let batchId = Number(req.body?.batch_id || 0)
     const metodeId =
       req.body?.metode_id !== undefined && req.body?.metode_id !== null && req.body?.metode_id !== ''
         ? Number(req.body.metode_id)
         : null
     const notes = req.body?.notes ? String(req.body.notes) : null
+    const alamatKirim = teksOpsional(req.body?.alamat_kirim, 500) ?? null
+    const ongkir = parseOngkir(req.body?.ongkir) ?? 0
+    const skemaBayar = parseSkemaBayar(req.body?.skema_bayar) ?? null
+    if (Number.isNaN(ongkir)) return res.status(400).json({ error: 'ongkir tidak valid' })
+    if (skemaBayar === false) return res.status(400).json({ error: 'skema_bayar harus DP50 atau LUNAS' })
     const items = Array.isArray(req.body?.items) ? req.body.items : []
     // Kode GCZ dari checkout disimpan apa adanya; kosong → dibuat trigger dari order_id
     const kodeRaw = req.body?.kode_pesanan ? String(req.body.kode_pesanan).trim().toUpperCase() : ''
@@ -996,7 +1029,9 @@ app.post(['/api/orders', '/orders.php'], async (req, res) => {
       }
     }
 
-    const statusPayment = req.body?.status_payment
+    const statusPayment = !olehAdmin
+      ? 'UNPAID'
+      : req.body?.status_payment
       ? String(req.body.status_payment).toUpperCase()
       : metodeId
       ? 'PAID'
@@ -1010,11 +1045,15 @@ app.post(['/api/orders', '/orders.php'], async (req, res) => {
         let foundBuyer = { rowCount: 0, rows: [] }
         if (email) {
           foundBuyer = await client.query(
-            'SELECT buyer_id FROM buyer WHERE LOWER(email) = LOWER($1) ORDER BY buyer_id LIMIT 1',
+            `SELECT buyer_id FROM buyer
+             WHERE LOWER(email) = LOWER($1)
+               AND NOT EXISTS (SELECT 1 FROM akun WHERE akun.buyer_id = buyer.buyer_id)
+             ORDER BY buyer_id LIMIT 1`,
             [email]
           )
         }
-        if (foundBuyer.rowCount === 0 && hpDigits) {
+        // Akun pembeli hanya dicocokkan lewat email akunnya (di atas), bukan nama/HP orang lain
+        if (foundBuyer.rowCount === 0 && hpDigits && !akunPembeli) {
           foundBuyer = await client.query(
             `SELECT buyer_id FROM buyer
              WHERE regexp_replace(COALESCE(no_hp, ''), '\\D', '', 'g') = $1
@@ -1023,7 +1062,7 @@ app.post(['/api/orders', '/orders.php'], async (req, res) => {
             [hpDigits, namaBuyer]
           )
         }
-        if (foundBuyer.rowCount === 0) {
+        if (foundBuyer.rowCount === 0 && !akunPembeli) {
           foundBuyer = await client.query(
             `SELECT buyer_id FROM buyer
              WHERE LOWER(nama_buyer) = LOWER($1)
@@ -1049,6 +1088,17 @@ app.post(['/api/orders', '/orders.php'], async (req, res) => {
           )
           buyerId = insBuyer.rows[0].buyer_id
         }
+        // Akun pembeli: buyer ini menjadi data buyer milik akunnya untuk checkout berikutnya
+        if (akunPembeli) {
+          await client.query(
+            `UPDATE akun SET buyer_id = $2
+             WHERE akun_id = $1 AND buyer_id IS NULL
+               AND NOT EXISTS (SELECT 1 FROM akun WHERE buyer_id = $2)`,
+            [akunPembeli.akun_id, buyerId]
+          )
+        }
+      } else if (akunPembeli && noHp) {
+        await client.query('UPDATE buyer SET no_hp = $2 WHERE buyer_id = $1', [buyerId, noHp])
       }
 
       // Tanpa batch_id → pakai batch yang sedang aktif di website (bukan sekadar batch terbaru)
@@ -1129,10 +1179,12 @@ app.post(['/api/orders', '/orders.php'], async (req, res) => {
 
       // 2) Simpan pesanan dan detailnya
       const orderRes = await client.query(
-        `INSERT INTO pesanan (buyer_id, batch_id, metode_id, total_harga, total_barang, status_payment, notes, kode_pesanan)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+        `INSERT INTO pesanan (buyer_id, batch_id, metode_id, total_harga, total_barang, status_payment, notes, kode_pesanan, akun_id,
+                              no_hp_kirim, alamat_kirim, ongkir, skema_bayar)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
          RETURNING *`,
-        [buyerId, batchId, metodeId, totalHarga, totalBarang, statusPayment, notes, kodePesanan]
+        [buyerId, batchId, metodeId, totalHarga, totalBarang, statusPayment, notes, kodePesanan, req.akun?.akun_id ?? null,
+         noHp, alamatKirim, ongkir, skemaBayar]
       )
       const order = orderRes.rows[0]
 
@@ -1193,13 +1245,26 @@ async function updateOrderHandler(req, res) {
     const notes = req.body?.notes !== undefined ? req.body.notes : current.notes
     const batchId =
       req.body?.batch_id !== undefined ? Number(req.body.batch_id) : current.batch_id
+    const ongkir = parseOngkir(req.body?.ongkir)
+    const skemaBayar = parseSkemaBayar(req.body?.skema_bayar)
+    if (Number.isNaN(ongkir)) return res.status(400).json({ error: 'ongkir tidak valid' })
+    if (skemaBayar === false) return res.status(400).json({ error: 'skema_bayar harus DP50 atau LUNAS' })
+    const noHpKirim = teksOpsional(req.body?.no_hp_kirim, 40)
+    const alamatKirim = teksOpsional(req.body?.alamat_kirim, 500)
 
     const updated = await query(
       `UPDATE pesanan
-       SET metode_id = $1, status_payment = $2, notes = $3, batch_id = $4
+       SET metode_id = $1, status_payment = $2, notes = $3, batch_id = $4,
+           no_hp_kirim = $6, alamat_kirim = $7, ongkir = $8, skema_bayar = $9
        WHERE order_id = $5
        RETURNING *`,
-      [metodeId, statusPayment, notes, batchId, orderId]
+      [
+        metodeId, statusPayment, notes, batchId, orderId,
+        noHpKirim === undefined ? current.no_hp_kirim : noHpKirim,
+        alamatKirim === undefined ? current.alamat_kirim : alamatKirim,
+        ongkir === undefined ? current.ongkir : ongkir,
+        skemaBayar === undefined ? current.skema_bayar : skemaBayar,
+      ]
     )
 
     res.json({

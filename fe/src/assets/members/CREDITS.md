@@ -1,8 +1,17 @@
 # Atribusi Foto Member
 
-Foto member **BLACKPINK** dan **Hearts2Hearts** di folder ini diambil dari [Wikimedia Commons](https://commons.wikimedia.org) dengan lisensi Creative Commons, lalu diperkecil menjadi lebar 600 px. Lisensi tersebut mewajibkan pencantuman nama pembuat, lisensi, dan sumber seperti di bawah ini. Foto **tidak** dimodifikasi selain diperkecil.
+Semua foto member **CLOSE YOUR EYES (CYE)**, **BLACKPINK**, dan **Hearts2Hearts** di folder ini diambil dari [Wikimedia Commons](https://commons.wikimedia.org) dengan lisensi Creative Commons, lalu diperkecil. Lisensi tersebut mewajibkan pencantuman nama pembuat, lisensi, dan sumber seperti di bawah ini. Foto BLACKPINK dan Hearts2Hearts **tidak** dimodifikasi selain diperkecil. Foto CYE **dipotong** dari satu foto grup.
 
-Foto member CYE (`minwook.jpg`, `jingxiang.jpg`, dst.) bukan bagian dari daftar ini.
+Foto dan nama artis hanya contoh isi katalog. Hak atas foto tetap milik pembuatnya sesuai lisensi di bawah, dan bukan bagian dari ciptaan GO Closerz.
+
+## CLOSE YOUR EYES (CYE)
+
+| File | Isi | Judul asli | Pembuat | Lisensi | Perubahan | Sumber |
+|---|---|---|---|---|---|---|
+| `cye-grup.jpg` | Foto grup 7 member | Close Your Eyes 250328.jpg | K-POPIT 케이팝잇 TV10 | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0) | Tidak ada | [Commons](https://commons.wikimedia.org/wiki/File:Close_Your_Eyes_250328.jpg) |
+| `cye-posisi-1.jpg` … `cye-posisi-7.jpg` | Orang ke-1 s.d. ke-7 dari kiri | Close Your Eyes 250328.jpg | K-POPIT 케이팝잇 TV10 | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0) | Dipotong & diperbesar | [Commons](https://commons.wikimedia.org/wiki/File:Close_Your_Eyes_250328.jpg) |
+
+## BLACKPINK & Hearts2Hearts
 
 | File | Member | Judul asli | Pembuat | Lisensi | Sumber |
 |---|---|---|---|---|---|

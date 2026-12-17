@@ -1,0 +1,71 @@
+/* Halaman /kredit (Kredit Foto & Lisensi) */
+.kredit-page {
+  min-height: 100vh;
+  background: #050407;
+  color: #f4eef8;
+  font-family: 'Figtree', sans-serif;
+}
+.kredit-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  max-width: 1040px;
+  margin: 0 auto;
+  padding: 24px 20px 0;
+}
+.kredit-back {
+  color: #c9b6ff;
+  text-decoration: none;
+  font-weight: 600;
+}
+.kredit-back:hover { text-decoration: underline; }
+.kredit-main {
+  max-width: 1040px;
+  margin: 0 auto;
+  padding: 24px 20px 64px;
+}
+.kredit-main h1 {
+  font-family: 'Unbounded', sans-serif;
+  font-size: clamp(24px, 4vw, 36px);
+  margin: 8px 0 12px;
+}
+.kredit-main h2 {
+  font-family: 'Unbounded', sans-serif;
+  font-size: 18px;
+  margin: 36px 0 8px;
+}
+.kredit-lead { color: #c4c0cf; line-height: 1.6; max-width: 760px; }
+.kredit-note { color: #8d90a0; margin: 0 0 12px; font-size: 14px; }
+.kredit-main a { color: #9fd0ff; }
+.kredit-table-wrap { overflow-x: auto; }
+.kredit-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+.kredit-table th,
+.kredit-table td {
+  text-align: left;
+  padding: 10px 12px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  vertical-align: top;
+}
+.kredit-table th { color: #8d90a0; font-weight: 600; white-space: nowrap; }
+.kredit-table td strong { display: block; margin-bottom: 2px; }
+.kredit-table td a { word-break: break-word; font-size: 13px; }
+.kredit-list { padding-left: 20px; line-height: 1.9; color: #c4c0cf; }
+
+[data-theme='light'] .kredit-page { background: #f7f5fb; color: #1d1a26; }
+[data-theme='light'] .kredit-lead,
+[data-theme='light'] .kredit-list { color: #4a4558; }
+[data-theme='light'] .kredit-back { color: #5b3fc4; }
+[data-theme='light'] .kredit-main a { color: #2862b8; }
+[data-theme='light'] .kredit-table th,
+[data-theme='light'] .kredit-table td { border-bottom-color: rgba(0, 0, 0, 0.1); }
+
+@media (max-width: 600px) {
+  .kredit-table th:nth-child(4),
+  .kredit-table td:nth-child(4) { display: none; }
+  .kredit-table th, .kredit-table td { padding: 8px 6px; }
+}

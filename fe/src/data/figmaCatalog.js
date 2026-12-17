@@ -8,13 +8,33 @@
 // katalog lagi; hanya sebagai contoh data untuk kartu pajangan (showcaseCards).
 // ─────────────────────────────────────────────────────────────────────────────
 
-import minwookImg from '../assets/members/minwook.jpg'
-import jingxiangImg from '../assets/members/jingxiang.jpg'
-import yeojunImg from '../assets/members/yeojun.jpg'
-import sungminImg from '../assets/members/sungmin.jpg'
-import seunghoImg from '../assets/members/seungho.jpg'
-import kenshinImg from '../assets/members/kenshin.jpg'
-import kyoungbaeImg from '../assets/members/kyoungbae.jpg'
+// Foto CLOSE YOUR EYES (CYE) dari Wikimedia Commons: "Close Your Eyes 250328.jpg"
+// oleh K-POPIT 케이팝잇 TV10, lisensi CC BY 3.0. cye-posisi-N.jpg adalah potongan
+// foto itu untuk orang ke-N dari kiri. Atribusi lengkap: src/assets/members/CREDITS.md
+import cyeGrupImg from '../assets/members/cye-grup.jpg'
+import cyePosisi1 from '../assets/members/cye-posisi-1.jpg'
+import cyePosisi2 from '../assets/members/cye-posisi-2.jpg'
+import cyePosisi3 from '../assets/members/cye-posisi-3.jpg'
+import cyePosisi4 from '../assets/members/cye-posisi-4.jpg'
+import cyePosisi5 from '../assets/members/cye-posisi-5.jpg'
+import cyePosisi6 from '../assets/members/cye-posisi-6.jpg'
+import cyePosisi7 from '../assets/members/cye-posisi-7.jpg'
+
+const CYE_POTRET = [null, cyePosisi1, cyePosisi2, cyePosisi3, cyePosisi4, cyePosisi5, cyePosisi6, cyePosisi7]
+
+// Posisi tiap member di foto grup (1 = paling kiri ... 7 = paling kanan).
+// Isi oleh tim yang mengenal member-nya. Selama masih null, kartu memakai foto grup.
+const POSISI_CYE = {
+  MINWOOK: null,
+  JINGXIANG: null,
+  YEOJUN: null,
+  SUNGMIN: null,
+  SEUNGHO: null,
+  KENSHIN: null,
+  KYOUNGBAE: null,
+}
+
+const fotoCye = (name) => CYE_POTRET[POSISI_CYE[name]] || cyeGrupImg
 
 // Foto BLACKPINK & Hearts2Hearts dari Wikimedia Commons (lisensi Creative Commons).
 // Atribusi lengkap (pembuat, lisensi, sumber): src/assets/members/CREDITS.md
@@ -33,6 +53,7 @@ import yeonImg from '../assets/members/yeon.jpg'
 
 // Teks atribusi singkat (ditampilkan sebagai tooltip foto di katalog)
 const KPOPIT = 'Foto: K-POPIT 케이팝잇 TV10 · CC BY 3.0 · Wikimedia Commons'
+const KPOPIT_CYE = 'Foto: K-POPIT 케이팝잇 TV10 · CC BY 3.0 · Wikimedia Commons · dipotong'
 const FOTO_KREDIT = {
   JISOO: 'Foto: 티비텐 TV10 · CC BY 4.0 · Wikimedia Commons',
   JENNIE: 'Foto: D4cgrapher · CC BY-SA 4.0 · Wikimedia Commons',
@@ -90,7 +111,9 @@ export const FIGMA_CATALOG_CARDS = [
     stok: 12,
     stock: 12,
     price: 18000,
-    image: minwookImg,
+    image: fotoCye('MINWOOK'),
+    imagePosition: POSISI_CYE['MINWOOK'] ? 'center 15%' : 'center 30%',
+    imageCredit: KPOPIT_CYE,
     gradient: 'linear-gradient(180deg, #7dc8ff 0%, #d7b8ff 100%)',
   },
   // 2. JINGXIANG - Pre-Order (Tanpa tulisan sisa stok, BISA DIPESAN)
@@ -103,7 +126,9 @@ export const FIGMA_CATALOG_CARDS = [
     stok: 15,
     stock: 15,
     price: 20000,
-    image: jingxiangImg,
+    image: fotoCye('JINGXIANG'),
+    imagePosition: POSISI_CYE['JINGXIANG'] ? 'center 15%' : 'center 30%',
+    imageCredit: KPOPIT_CYE,
     gradient: 'linear-gradient(180deg, #7dc8ff 0%, #d7b8ff 100%)',
   },
   // 3. YEOJUN - Ready Stock (Tampil sisa stok, bisa dipesan)
@@ -116,7 +141,9 @@ export const FIGMA_CATALOG_CARDS = [
     stok: 10,
     stock: 10,
     price: 18000,
-    image: yeojunImg,
+    image: fotoCye('YEOJUN'),
+    imagePosition: POSISI_CYE['YEOJUN'] ? 'center 15%' : 'center 30%',
+    imageCredit: KPOPIT_CYE,
     gradient: 'linear-gradient(180deg, #b8cde6 0%, #8ca9d3 100%)',
   },
   // 4. SUNGMIN - Pre-Order (Tanpa tulisan sisa stok, BISA DIPESAN)
@@ -129,7 +156,9 @@ export const FIGMA_CATALOG_CARDS = [
     stok: 15,
     stock: 15,
     price: 18000,
-    image: sungminImg,
+    image: fotoCye('SUNGMIN'),
+    imagePosition: POSISI_CYE['SUNGMIN'] ? 'center 15%' : 'center 30%',
+    imageCredit: KPOPIT_CYE,
     gradient: 'linear-gradient(180deg, #d1d5db 0%, #9ca3af 100%)',
   },
   // 5. SEUNGHO - Ready Stock (Tampil sisa stok, bisa dipesan)
@@ -142,7 +171,9 @@ export const FIGMA_CATALOG_CARDS = [
     stok: 6,
     stock: 6,
     price: 18000,
-    image: seunghoImg,
+    image: fotoCye('SEUNGHO'),
+    imagePosition: POSISI_CYE['SEUNGHO'] ? 'center 15%' : 'center 30%',
+    imageCredit: KPOPIT_CYE,
     gradient: 'linear-gradient(180deg, #3a3a52 0%, #14111c 100%)',
   },
   // 6. KENSHIN - Pre-Order (Tanpa tulisan sisa stok, BISA DIPESAN)
@@ -155,7 +186,9 @@ export const FIGMA_CATALOG_CARDS = [
     stok: 15,
     stock: 15,
     price: 45000,
-    image: kenshinImg,
+    image: fotoCye('KENSHIN'),
+    imagePosition: POSISI_CYE['KENSHIN'] ? 'center 15%' : 'center 30%',
+    imageCredit: KPOPIT_CYE,
     gradient: 'linear-gradient(180deg, #7d58d0 0%, #93acd7 100%)',
   },
   // 7. KYOUNGBAE - Ready Stock (Tampil sisa stok, bisa dipesan)
@@ -168,7 +201,9 @@ export const FIGMA_CATALOG_CARDS = [
     stok: 5,
     stock: 5,
     price: 38000,
-    image: kyoungbaeImg,
+    image: fotoCye('KYOUNGBAE'),
+    imagePosition: POSISI_CYE['KYOUNGBAE'] ? 'center 15%' : 'center 30%',
+    imageCredit: KPOPIT_CYE,
     gradient: 'linear-gradient(180deg, #7d58d0 0%, #93acd7 100%)',
   },
   // 8–19. BLACKPINK & Hearts2Hearts

@@ -281,7 +281,6 @@ export default function FigmaAdmin() {
     katalogStatus,
     refreshKatalog,
     setProdukTampil,
-    ADMIN_CREDENTIALS,
     apiStatus,
     apiError,
     dbInfo,
@@ -331,11 +330,14 @@ export default function FigmaAdmin() {
 
   // Daftar band & member untuk pilihan di form produk
   const [bandOptions, setBandOptions] = useState([])
+  // Hanya dimuat setelah login sebagai admin (endpoint ini khusus admin)
+  const sudahAdmin = user?.role === 'admin'
   useEffect(() => {
+    if (!sudahAdmin) return
     fetchLaporanOpsi()
       .then((res) => setBandOptions(Array.isArray(res?.bands) ? res.bands : []))
       .catch(() => setBandOptions([]))
-  }, [])
+  }, [sudahAdmin])
 
   // Batch CRUD state
   const [batchSearch, setBatchSearch] = useState('')
@@ -728,25 +730,15 @@ export default function FigmaAdmin() {
     }
   }
 
-  // Sesi Login Admin
-  const [isAdminLoggedIn, setIsAdminLoggedIn] = useState(() => {
-    return sessionStorage.getItem('closerz_admin_logged_in') === 'true' || user?.role === 'admin'
-  })
-
-  useEffect(() => {
-    if (sessionStorage.getItem('closerz_admin_logged_in') === 'true' || user?.role === 'admin') {
-      setIsAdminLoggedIn(true)
-    }
-  }, [user])
+  // Sesi login admin: hanya akun berperan admin di database (dicek ulang server di setiap permintaan)
+  const isAdminLoggedIn = user?.role === 'admin'
 
   const handleReturnToWebsite = () => {
     navigate('/landing')
   }
 
-  const handleAdminLogout = () => {
-    sessionStorage.removeItem('closerz_admin_logged_in')
-    setIsAdminLoggedIn(false)
-    logout()
+  const handleAdminLogout = async () => {
+    await logout()
     navigate('/login-figma')
   }
 
@@ -1005,13 +997,8 @@ export default function FigmaAdmin() {
 
             <h2 className="admin-gate-title">Akses Khusus Admin</h2>
             <p className="admin-gate-desc">
-              Halaman ini hanya dapat diakses dengan akun email dan password khusus admin. Silakan login terlebih dahulu untuk melanjutkan.
+              Halaman ini hanya dapat diakses dengan akun admin. Silakan login dengan email dan password admin terlebih dahulu.
             </p>
-
-            <div className="admin-gate-credentials">
-              <div className="cred-label">Akun Email Khusus Admin</div>
-              <div className="cred-val">{ADMIN_CREDENTIALS?.email || 'admin@closerz.com'}</div>
-            </div>
 
             <div className="admin-gate-actions">
               <button
@@ -2094,10 +2081,19 @@ export default function FigmaAdmin() {
                             <div className="admin-row-title">
                               <strong>{ord.nama_buyer}</strong>
                               <span className="admin-row-sub">{formatBatchLabel(ord.no_batch)}</span>
+                              {ord.alamat_kirim && (
+                                <span className="admin-row-sub" title={ord.alamat_kirim}>
+                                  Kirim ke: {ord.alamat_kirim.length > 40 ? ord.alamat_kirim.slice(0, 40) + '…' : ord.alamat_kirim}
+                                </span>
+                              )}
                             </div>
                             <div className="admin-row-title">
                               <strong>{rupiahAdmin(ord.total_harga)}</strong>
-                              <span className="admin-row-sub">{ord.total_barang} kartu</span>
+                              <span className="admin-row-sub">
+                                {ord.total_barang} kartu
+                                {Number(ord.ongkir) > 0 ? ` · ongkir ${rupiahAdmin(ord.ongkir)}` : ''}
+                                {ord.skema_bayar ? ` · ${ord.skema_bayar === 'DP50' ? 'DP 50%' : 'Lunas'}` : ''}
+                              </span>
                             </div>
                             <Field label="Pembayaran">
                               <select

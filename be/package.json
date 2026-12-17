@@ -8,10 +8,14 @@
     "start": "node server.js",
     "dev": "node --watch server.js",
     "seed": "node seed.js",
-    "sql:setup": "node run_sql.js sql/band_member.sql && node run_sql.js sql/skema_laporan_admin.sql && node run_sql.js sql/laporan_penjualan.sql && node run_sql.js sql/laporan_admin.sql && node run_sql.js sql/band_baru.sql && node run_sql.js sql/katalog_website.sql",
+    "buat-admin": "node buat_admin.js",
+    "sql:setup": "node run_sql.js sql/band_member.sql && node run_sql.js sql/skema_laporan_admin.sql && node run_sql.js sql/laporan_penjualan.sql && node run_sql.js sql/laporan_admin.sql && node run_sql.js sql/band_baru.sql && node run_sql.js sql/katalog_website.sql && node run_sql.js sql/akun.sql && node run_sql.js sql/pengiriman_pesanan.sql && node run_sql.js sql/keamanan_rls.sql",
     "sql:laporan": "node run_sql.js sql/band_member.sql && node run_sql.js sql/skema_laporan_admin.sql && node run_sql.js sql/laporan_penjualan.sql && node run_sql.js sql/laporan_admin.sql",
     "sql:band-baru": "node run_sql.js sql/band_baru.sql",
     "sql:katalog": "node run_sql.js sql/katalog_website.sql",
+    "sql:akun": "node run_sql.js sql/akun.sql",
+    "sql:pengiriman": "node run_sql.js sql/pengiriman_pesanan.sql",
+    "sql:rls": "node run_sql.js sql/keamanan_rls.sql",
     "sql:dummy": "node run_sql.js sql/dummy_laporan_penjualan.sql",
     "sql:hapus-dummy": "node run_sql.js sql/hapus_dummy_laporan_penjualan.sql",
     "sql:dummy-buyer": "node run_sql.js sql/dummy_buyer.sql",
@@ -24,6 +28,7 @@
     "cors": "^2.8.5",
     "dotenv": "^16.4.7",
     "express": "^4.21.2",
+    "nodemailer": "^10.6.7",
     "pg": "^8.13.3"
   }
 }

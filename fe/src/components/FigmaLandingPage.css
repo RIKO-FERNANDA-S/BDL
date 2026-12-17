@@ -2334,3 +2334,10 @@
   color: #5b5675;
   border-color: rgba(43, 30, 121, 0.2);
 }
+
+.figma-footer-link {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.figma-footer-link:hover { color: #f4eef8; }
+[data-theme='light'] .figma-footer-link:hover { color: #1d1a26; }

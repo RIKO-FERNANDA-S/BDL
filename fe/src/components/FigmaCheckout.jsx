@@ -171,7 +171,11 @@ export default function FigmaCheckout() {
         notes: form.notes,
       })
       if (savedOrder?.rejected) {
-        alert(`Pesanan belum bisa dibuat: ${savedOrder.message}. Silakan ubah jumlah kartu di keranjang.`)
+        alert(
+          savedOrder.offline
+            ? savedOrder.message
+            : `Pesanan belum bisa dibuat: ${savedOrder.message}. Silakan ubah jumlah kartu di keranjang.`
+        )
         setIsSubmitting(false)
         return
       }

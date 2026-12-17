@@ -8,7 +8,7 @@ import FigmaAuthDecorCards from './FigmaAuthDecorCards'
 export default function FigmaLogin() {
   const navigate = useNavigate()
   const location = useLocation()
-  const { login, isEmailRegistered, ADMIN_CREDENTIALS } = useApp()
+  const { login, isEmailRegistered } = useApp()
 
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -25,88 +25,56 @@ export default function FigmaLogin() {
     }
   }, [location.state])
 
-  const performAdminLogin = () => {
-    if (!ADMIN_CREDENTIALS || isLoading) return
-    setEmail(ADMIN_CREDENTIALS.email)
-    setPassword(ADMIN_CREDENTIALS.password)
-    setIsLoading(true)
-    setMessage({ type: 'success', text: 'Masuk sebagai Admin... Mengalihkan ke panel admin.' })
-    setTimeout(() => {
-      sessionStorage.setItem('closerz_admin_logged_in', 'true')
-      login({
-        email: ADMIN_CREDENTIALS.email,
-        name: ADMIN_CREDENTIALS.name,
-        role: 'admin',
-      })
-      navigate('/admin')
-    }, 300)
-  }
-
-  // Keyboard shortcut: Alt + A untuk langsung login Admin dari halaman login
-  useEffect(() => {
-    const onKeyDown = (e) => {
-      if (e.altKey && (e.key === 'a' || e.key === 'A')) {
-        e.preventDefault()
-        performAdminLogin()
-      }
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [ADMIN_CREDENTIALS, isLoading])
-
-  const handleSubmit = (e) => {
+  // Login ke server: admin diarahkan ke panel admin, pembeli ke beranda / halaman asal
+  const handleSubmit = async (e) => {
     e.preventDefault()
     const cleanEmail = email.trim().toLowerCase()
     if (!cleanEmail) {
       setMessage({ type: 'error', text: 'Silakan masukkan email Anda.' })
       return
     }
-
-    // 1. Cek Login Khusus Admin
-    if (ADMIN_CREDENTIALS && cleanEmail === ADMIN_CREDENTIALS.email.toLowerCase()) {
-      if (password !== ADMIN_CREDENTIALS.password) {
-        setMessage({ type: 'error', text: 'Password akun admin salah! Silakan periksa kembali.' })
-        return
-      }
-      setIsLoading(true)
-      setTimeout(() => {
-        sessionStorage.setItem('closerz_admin_logged_in', 'true')
-        login({
-          email: ADMIN_CREDENTIALS.email,
-          name: ADMIN_CREDENTIALS.name,
-          role: 'admin',
-        })
-        setMessage({ type: 'success', text: 'Login berhasil sebagai Admin! Mengalihkan ke panel admin...' })
-        setTimeout(() => {
-          navigate('/admin')
-        }, 600)
-      }, 350)
-      return
-    }
-
-    // 2. Validasi Login Pengguna Reguler
-    if (!isEmailRegistered(cleanEmail)) {
-      setMessage({
-        type: 'error',
-        text: 'Email ini belum terdaftar. Anda harus Sign Up terlebih dahulu sebelum bisa login!',
-      })
+    if (!password) {
+      setMessage({ type: 'error', text: 'Silakan masukkan password Anda.' })
       return
     }
 
     setIsLoading(true)
-    setTimeout(() => {
-      sessionStorage.removeItem('closerz_admin_logged_in')
-      login(cleanEmail)
-      const backTo = location.state?.redirectTo
+    setMessage(null)
+    const hasil = await login({ email: cleanEmail, password })
+
+    if (!hasil.ok) {
+      setIsLoading(false)
+      // Beri tahu bila email memang belum punya akun
+      const terdaftar = hasil.message === 'Email atau password salah' ? await isEmailRegistered(cleanEmail) : null
       setMessage({
-        type: 'success',
-        text: backTo ? 'Berhasil login! Mengembalikan Anda ke katalog...' : 'Berhasil login! Mengalihkan ke beranda...',
+        type: 'error',
+        text:
+          terdaftar === false
+            ? 'Email ini belum terdaftar. Silakan Sign Up terlebih dahulu sebelum login!'
+            : hasil.message || 'Login gagal. Coba lagi.',
       })
-      setTimeout(() => {
-        // Kembali ke halaman asal (mis. katalog) bila login diminta saat menambah ke keranjang
-        navigate(backTo || '/landing', backTo ? { state: { scrollTo: location.state?.redirectScrollTo } } : undefined)
-      }, 700)
-    }, 400)
+      return
+    }
+
+    if (hasil.user?.role === 'admin') {
+      setMessage({ type: 'success', text: 'Login berhasil sebagai Admin! Mengalihkan ke panel admin...' })
+      setTimeout(() => navigate('/admin'), 500)
+      return
+    }
+
+    const backTo = location.state?.redirectTo
+    setMessage({
+      type: 'success',
+      text: hasil.migrated
+        ? 'Akun Anda sudah dipindahkan ke server. Berhasil login!'
+        : backTo
+        ? 'Berhasil login! Mengembalikan Anda ke katalog...'
+        : 'Berhasil login! Mengalihkan ke beranda...',
+    })
+    setTimeout(() => {
+      // Kembali ke halaman asal (mis. katalog) bila login diminta saat menambah ke keranjang
+      navigate(backTo || '/landing', backTo ? { state: { scrollTo: location.state?.redirectScrollTo } } : undefined)
+    }, 700)
   }
 
   const handleBack = () => {
@@ -256,28 +224,10 @@ export default function FigmaLogin() {
               <button
                 type="button"
                 className="figma-forgot-pwd"
-                onClick={() => alert('Fitur reset password telah dikirim ke email Anda.')}
+                onClick={() => navigate('/lupa-password', { state: { email: email.trim().toLowerCase() } })}
                 data-node-id="1:216"
               >
                 FORGOT PASSWORD
-              </button>
-            </div>
-
-            {/* Shortcut Login Admin */}
-            <div className="figma-admin-shortcut-wrap">
-              <button
-                type="button"
-                className="figma-btn-admin-shortcut"
-                onClick={performAdminLogin}
-                disabled={isLoading}
-                title="Shortcut login langsung ke Panel Admin (Alt + A)"
-              >
-                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
-                  <path d="M7 11V7a5 5 0 0 1 10 0v4" />
-                </svg>
-                <span>Masuk Cepat Admin</span>
-                <kbd className="figma-shortcut-kbd">Alt+A</kbd>
               </button>
             </div>
 

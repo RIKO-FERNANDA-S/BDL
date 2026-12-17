@@ -9,6 +9,8 @@ const SignUp = lazy(() => import('./components/FigmaSignUp'))
 const Keranjang = lazy(() => import('./components/FigmaKeranjang'))
 const Checkout = lazy(() => import('./components/FigmaCheckout'))
 const Admin = lazy(() => import('./components/FigmaAdmin'))
+const Kredit = lazy(() => import('./components/FigmaKredit'))
+const LupaPassword = lazy(() => import('./components/FigmaLupaPassword'))
 
 // ─────────────────────────────────────────────────────────────
 // Pengelola Rute Terakhir, Restorasi Scroll saat Refresh & Nonaktifkan Drag Asset
@@ -49,7 +51,8 @@ function PageAndDragManager() {
   useEffect(() => {
     const currentPath = location.pathname + location.search + location.hash
     // Jangan simpan rute admin sebagai auto-redirect jika belum berizin
-    if (location.pathname !== '/admin') {
+    // Halaman reset password membawa token rahasia di alamatnya, jadi tidak disimpan
+    if (location.pathname !== '/admin' && location.pathname !== '/reset-password') {
       sessionStorage.setItem('closerz_last_route', currentPath)
     }
   }, [location])
@@ -119,6 +122,8 @@ function AppRoutes() {
         <Route path="/login-figma" element={<Login />} />
         <Route path="/signup" element={<SignUp />} />
         <Route path="/signup-figma" element={<SignUp />} />
+        <Route path="/lupa-password" element={<LupaPassword />} />
+        <Route path="/reset-password" element={<LupaPassword />} />
 
         {/* Halaman Keranjang Figma (Node 1:275) */}
         <Route path="/keranjang" element={<Keranjang />} />
@@ -126,6 +131,9 @@ function AppRoutes() {
 
         {/* Halaman Checkout */}
         <Route path="/checkout" element={<Checkout />} />
+
+        {/* Kredit foto, font & lisensi */}
+        <Route path="/kredit" element={<Kredit />} />
 
         {/* Dashboard Admin */}
         <Route path="/admin" element={<Admin />} />
